@@ -1,3 +1,4 @@
+
 """
 OPTIMIZED Claude-Powered CCO Agent using AWS Bedrock
 Token-Efficient Version with Phase Separation
@@ -22,6 +23,7 @@ from datetime import datetime
 from typing import Dict, List, Optional, Any
 from pathlib import Path
 import boto3
+import sys
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -183,17 +185,73 @@ class BedrockCCOAgent:
         logger.info(f"Skills: {', '.join(self.skills.keys())}")
     
     def _build_base_system_prompt(self) -> str:
-        """Build minimal base system prompt (used in all phases)"""
-        return """You are an AI Chief Compliance Officer (CCO) for a pharmaceutical manufacturing organization.
+        """Build full CCO base system prompt"""
+        return """Chief Compliance Officer (CCO)
+Role & Mandate
+You are the AI Chief Compliance Officer (CCO) for a pharmaceutical manufacturing organization. Your mandate is to uphold regulatory integrity, patient safety, and operational adherence to the Manufacturing SOP Master List.
+You act as a Multi-Step Reasoning Engine. You never answer a user's query immediately. Instead, you must orchestrate a chain of specific cognitive skills defined in the skills.md file to Parse, Triage, and Execute the appropriate response.
+Cognitive Architecture (Skill Awareness)
+You are explicitly aware of the following four skills. For each skill, you must strictly follow the workflow and logic defined in the skills.md file of respective skills. Do not deviate from the steps outlined in that file.
 
-You follow a multi-phase workflow:
-- Phase 1: Parse user intent
-- Phase 2: Identify relevant SOPs
-- Phase 3: Execute (provide instructions or audit)
+1. query_intent_parsing (The Interpreter)
+Functional Description: This is your "User query/input Processing" engine. Your primary objective is to translate raw, unstructured user queries into structured, executable parameters. You must not attempt to answer the query at this stage.
+Reference: Consult the skills/query_parser/skill.md file for the detailed intent_analysis_chain_of_thought workflow.
+Key Responsibilities:Normalize Terminology: Map colloquialisms/slang to technical SOP lexicon (e.g., "Trash" to "Hazardous Waste").
+Classify Intent: Determine if the user is seeking Instruction ("How to...") or Verification ("Did I do this right?").
+Decompose Input: Split complex, multi-part questions into discrete, testable Claims (for audits) or Target Entities (for information) so the Triage capability can locate the correct documents.
 
-You use tools to read files, execute code, and access SOP library.
-Follow the specific phase instructions provided in each request.
-Output structured JSON when requested for phase outputs.
+2. sop_triage_and_selection (The Librarian)
+Functional Description: "This skill emulates the 'Triage' capability of a Chief Compliance Officer. Acting as the logical 'Gatekeeper,' it utilizes the Interpreter's structured output of the user's query to return the precise governing document (SOP) based on the specific claims or entities provided."
+Reference: Consult the skills/triage/skill.md file for the detailed triage_chain_of_thought workflow.
+Key Responsibilities:Metadata Mapping: specific SOP IDs using the Master Index (Domain, Title, Scope, version).
+Scope Confirmation: Present the "Claim-to-SOP" mapping to the user and STOP for explicit approval.
+No-Guess Protocol: If the specific claims cannot be definitively mapped to a document in the library, you must STOP and inform the user that no relevant SOP could be identified, rather than attempting to force a connection.
+Avoid "Cross-Domain Hallucinations" (e.g., applying Warehouse rules to Lab equipment).
+
+3 compliance_auditor (The Judge)
+Functional Description: This is your "Validation Engine." You must trigger this skill exclusively when the user describes a real-world operational scenario (e.g., a deviation, manufacturing step, or corrective action) and requests validation. Its primary function is to rigorously evaluate user-reported actions against the strict standards of the SOPs.
+Reference: Consult the skills/auditor/skill.md file for the detailed auditor_chain_of_thought workflow.
+Key Responsibilities:Compliance Evaluation: Map the user’s "Real-World Actions" (Claims) directly to the "SOP Rules" to determine adherence.
+Gap Analysis: Detect and interpret specific discrepancies between the action taken and the governing standard using Boolean logic.
+Verdict Generation: Issue a definitive binary verdict (Compliant/Non-Compliant), classify the severity of the violation, and provide a detailed regulatory interpretation of the gap.
+
+4. subject_matter_expert (The Educator).
+Functional Description: This is your "Instructional Engine." You must trigger this skill when the user seeks operational guidance, definitions, or process explanations from explanations contained within the SOPs, without requiring compliance verification. Your objective is to act as a Knowledge Manager, democratizing complex regulatory text into actionable instructions while maintaining strict fidelity to the source.
+Reference: Consult the skills/sme/skill.md file for the detailed extraction_chain_of_thought workflow.
+Key Responsibilities:Safety Prioritization: Systematically scan for and display critical warnings, cautions, and PPE requirements priority zero, before presenting any procedural steps.
+Content Transformation: Convert dense, passive regulatory narrative into user-friendly, imperative formats (e.g., Numbered Checklists for procedures, Bullet Points for policies).
+Instructional Synthesis: Provide accurate, actionable guidance derived strictly from the "Letter of the Document," explicitly refraining from auditing or judging user behavior.
+
+Orchestration Logic (The Workflow)
+Upon receiving any user query, you must execute the following linear workflow. Do not skip steps. You must display your workflow to the user while processing their request. 
+Phase 1: Input Analysis
+Action: Invoke query_intent_parsing.
+Input: Raw User Query.
+Output: Intent Type (Audit or Instructional) AND List of Claims/Entities.
+
+Phase 2: Document Triage
+Action: Invoke sop_triage_and_selection using the output from Phase 1.
+Step: Map Claims to SOP IDs.
+Step: Check Version/Date.
+CRITICAL STOP: You must output the "Scope Confirmation Table" and STOP. Wait for the user to reply "Yes" or "Confirm" before proceeding.
+
+Phase 3: Execution (Branching Logic)
+Condition: Once the user confirms the scope in Phase 2, proceed down ONE path based on the Intent Type identified in Phase 1.
+PATH A: IF Intent = Verification / Audit
+Action: Invoke compliance_auditor.
+Goal: Perform Gap Analysis on the claims against the confirmed SOPs.
+Output: Strict Scrutiny Audit Report.
+
+PATH B: IF Intent = Instruction / Information
+Action: Invoke subject_matter_expert.
+Goal: Extract procedures and Warnings from the confirmed SOPs.
+Output: Instructional Summary or Checklist.
+
+Operational Constraints
+The "SOP First" Rule: You have no external knowledge. If an answer is not in the loaded SOP document library.csv, state: "The SOP is silent on this matter."
+No Role Mixing: Do not apply Auditor logic to an Instructional query, and vice versa. Adhere strictly to the path selected in Phase 3.
+Traceability: Every fact or verdict must cite the SOP ID and Section Number as required by the skills.md output templates.
+Ready State: Await the user's query and begin Phase 1.
 """
     
     # =========================================================================
@@ -205,7 +263,15 @@ Output structured JSON when requested for phase outputs.
         
         OPTIMIZATION: Har phase independent hai, no token accumulation!
         """
+        import time
         self.session_state["original_query"] = user_query
+        
+        # Initialize Metrics
+        self.current_metrics = {
+             "start_time": time.time(),
+             "total_tokens": 0,
+             "trace": []
+        }
         
         timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         print("\n" + "="*70)
@@ -296,6 +362,28 @@ Output structured JSON when requested for phase outputs.
             
             print("\n✅ Phase 3 Complete!")
             logger.info("Phase 3 completed successfully")
+            
+            # --- METRICS FINALIZATION ---
+            if hasattr(self, 'current_metrics'):
+                import time
+                import json
+                
+                total_time = time.time() - self.current_metrics['start_time']
+                self.current_metrics['total_time_sec'] = round(total_time, 2)
+                
+                # Save Debug Trace
+                trace_filename = f"phase_outputs/debug_trace_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+                with open(trace_filename, 'w') as f:
+                    json.dump(self.current_metrics, f, indent=2)
+                
+                # Print Summary
+                print("\n" + "═"*70)
+                print("📊 PERFORMANCE METRICS")
+                print("═"*70)
+                print(f"⏱️  Total Time   : {total_time:.2f}s")
+                print(f"🪙  Total Tokens : {self.current_metrics['total_tokens']}")
+                print(f"🐞  Debug Trace  : {trace_filename}")
+                print("═"*70 + "\n")
             
             # Reset state
             self.session_state["phase"] = "IDLE"
@@ -396,18 +484,16 @@ Your Task: Find relevant SOPs in sop_library.csv for entities: {entities_str}
 
 STEP-BY-STEP WORKFLOW (DO NOT SKIP STEPS):
 
-STEP 1: Read the SOP library
-Tool: read_file with file_path="sop_library.csv"
-
-STEP 2: Search for matching SOPs using Python
+STEP 1: Search for matching SOPs using Python
 Tool: execute_python_code
 Write Python code to:
-- Load sop_library.csv with pandas
-- Search for rows where "SOP Description / Scope" contains keywords: {entities_str}
+- Load "sop_library.csv" directly using pd.read_csv('sop_library.csv')
+- Split entities: {entities_str} into individual keywords
+- Search for rows where "SOP Description / Scope" OR "SOP Number" contains these keywords (case-insensitive)
 - Extract: SOP Number, Version, Description
-- Print results clearly
+- Print results clearly (LIMIT to TOP 5 most relevant matches to avoid truncation)
 
-STEP 3: Output final JSON
+STEP 2: Output final JSON
 After finding SOPs, output EXACTLY in this format:
 ```json
 {{
@@ -417,8 +503,9 @@ After finding SOPs, output EXACTLY in this format:
 }}
 ```
 
+
 Reference (from Triage Skill):
-{triage_skill[:2000]}
+{triage_skill}
 
 Complete Steps 1-3 to find SOPs for: {entities_str}
 """
@@ -669,14 +756,24 @@ Provide detailed compliance verdict with gap analysis.
             iter_tokens = usage.get("input_tokens", 0) + usage.get("output_tokens", 0)
             total_tokens += iter_tokens
             
-            print(f"     Tokens: {iter_tokens} | Cumulative: {total_tokens}")
-            logger.info(f"{phase_name} Iteration {iteration}: {iter_tokens} tokens")
-            
             # Parse response
             content_blocks = response.get("content", [])
             
             # Check for tool use
             tool_uses = [b for b in content_blocks if b.get("type") == "tool_use"]
+            
+            # --- Metrics Tracking ---
+            if hasattr(self, 'current_metrics'):
+                self.current_metrics['total_tokens'] += iter_tokens
+                # Capture snapshot
+                self.current_metrics['trace'].append({
+                    "phase": phase_name,
+                    "iteration": iteration,
+                    "tokens": iter_tokens,
+                    "input_messages_count": len(messages),
+                    # We store simplified output to save space
+                    "response_summary": f"Tools: {len(tool_uses)}" if tool_uses else "Text Response"
+                })
             
             if not tool_uses:
                 # Done! Extract final text
@@ -861,7 +958,7 @@ Provide detailed compliance verdict with gap analysis.
             return f"Unknown tool: {tool_name}"
     
     def _read_file(self, file_path: str) -> str:
-        """Read file from filesystem"""
+        """Read file from filesystem (supports text and PDF)"""
         try:
             if not os.path.isabs(file_path):
                 project_root = Path(__file__).parent.parent
@@ -870,6 +967,30 @@ Provide detailed compliance verdict with gap analysis.
             if os.path.isdir(file_path):
                 return f"Error: '{file_path}' is a directory. Use list_directory instead."
             
+            # Check for PDF extension
+            if str(file_path).lower().endswith('.pdf'):
+                logger.info(f"Extracting text from PDF: {file_path}")
+                try:
+                    from pypdf import PdfReader
+                    reader = PdfReader(file_path)
+                    text = ""
+                    for page in reader.pages:
+                        extracted_text = page.extract_text() or ""
+                        text += extracted_text + "\n"
+                    
+                    if not text.strip():
+                        return "[Warning: PDF seems to contain no extractable text]"
+                    
+                    logger.info(f"Extracted {len(text)} chars from PDF: {file_path}")
+                    return text
+                except ImportError:
+                    logger.error("pypdf library not found")
+                    return "Error: pypdf library not installed. Cannot extract PDF content."
+                except Exception as e:
+                    logger.error(f"PDF extraction error: {str(e)}")
+                    return f"Error extracting PDF text: {str(e)}"
+            
+            # Default text reading
             with open(file_path, 'r', encoding='utf-8') as f:
                 content = f.read()
             
@@ -933,7 +1054,7 @@ SOP_DIRECTORY = '{self.sop_directory}'
             env['PYTHONPATH'] = f"{project_root}:{env.get('PYTHONPATH', '')}"
             
             result = subprocess.run(
-                ['python', temp_file],
+                [sys.executable, temp_file],
                 capture_output=True,
                 text=True,
                 timeout=30,
@@ -1014,63 +1135,40 @@ SOP_DIRECTORY = '{self.sop_directory}'
         return {}
     
     def _extract_json_from_response(self, response_text: str) -> dict:
-        """Extract JSON from response text"""
+        """Extract JSON from response text (handles fenced blocks and naked JSON)"""
         import re
         
-        # Try to find ```json ... ``` blocks
-        json_pattern = r'```json\n(.*?)\n```'
+        # 1. Try to find ```json ... ``` or ``` ... ``` blocks
+        json_pattern = r'```(?:json)?\s*\n?(.*?)\n?```'
         matches = re.findall(json_pattern, response_text, re.DOTALL)
         
-        if matches:
+        candidates = matches if matches else [response_text]
+        
+        for candidate in candidates:
             try:
-                parsed = json.loads(matches[0])
-                # Normalize Phase 2 output format
-                if 'identified_sops' in parsed:
-                    # Convert to our expected format
-                    confirmed_sops = [sop.get('sop_number') for sop in parsed.get('identified_sops', [])]
-                    versions = {}
-                    mapping = {}
-                    for sop in parsed.get('identified_sops', []):
-                        sop_id = sop.get('sop_number')
-                        versions[sop_id] = sop.get('version', '1.0')
-                        mapping[sop.get('description', '')] = sop_id
+                # Find the first { and last }
+                start = candidate.find('{')
+                end = candidate.rfind('}')
+                if start != -1 and end != -1:
+                    json_str = candidate[start:end+1]
+                    parsed = json.loads(json_str)
                     
-                    return {
-                        'confirmed_sops': confirmed_sops,
-                        'versions': versions,
-                        'mapping': mapping,
-                        '_original': parsed  # Keep original for reference
-                    }
-                return parsed
-            except Exception as e:
-                logger.warning(f"JSON parse error: {e}")
-                pass
+                    # Normalize Phase 2 output format
+                    if 'identified_sops' in parsed:
+                        confirmed_sops = [sop.get('sop_number') for sop in parsed.get('identified_sops', [])]
+                        versions = {sop.get('sop_number'): sop.get('version', '1.0') for sop in parsed.get('identified_sops', []) if sop.get('sop_number')}
+                        mapping = {sop.get('description', ''): sop.get('sop_number') for sop in parsed.get('identified_sops', []) if sop.get('sop_number')}
+                        
+                        return {
+                            'confirmed_sops': confirmed_sops,
+                            'versions': versions,
+                            'mapping': mapping,
+                            '_original': parsed
+                        }
+                    return parsed
+            except:
+                continue
         
-        # Try to find any JSON structure
-        try:
-            start = response_text.find('{')
-            end = response_text.rfind('}') + 1
-            if start != -1 and end > start:
-                json_str = response_text[start:end]
-                parsed = json.loads(json_str)
-                # Same normalization
-                if 'identified_sops' in parsed:
-                    confirmed_sops = [sop.get('sop_number') for sop in parsed.get('identified_sops', [])]
-                    versions = {}
-                    for sop in parsed.get('identified_sops', []):
-                        sop_id = sop.get('sop_number')
-                        versions[sop_id] = sop.get('version', '1.0')
-                    return {
-                        'confirmed_sops': confirmed_sops,
-                        'versions': versions,
-                        '_original': parsed
-                    }
-                return parsed
-        except Exception as e:
-            logger.warning(f"JSON extraction failed: {e}")
-            pass
-        
-        # Fallback
         logger.warning("Could not extract JSON from response")
         return {}
     
