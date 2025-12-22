@@ -1,4 +1,3 @@
-
 """
 OPTIMIZED Claude-Powered CCO Agent using AWS Bedrock
 Token-Efficient Version with Phase Separation
