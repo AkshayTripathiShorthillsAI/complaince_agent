@@ -1,0 +1,70 @@
+{
+  "start_time": 1766397418.454608,
+  "total_tokens": 40998,
+  "trace": [
+    {
+      "phase": "Phase 1",
+      "iteration": 1,
+      "tokens": 4306,
+      "input_messages_count": 1,
+      "response_summary": "Text Response"
+    },
+    {
+      "phase": "Phase 2",
+      "iteration": 1,
+      "tokens": 5714,
+      "input_messages_count": 1,
+      "response_summary": "Tools: 1"
+    },
+    {
+      "phase": "Phase 2",
+      "iteration": 2,
+      "tokens": 6625,
+      "input_messages_count": 3,
+      "response_summary": "Text Response"
+    },
+    {
+      "phase": "Phase 3 (SME)",
+      "iteration": 1,
+      "tokens": 4083,
+      "input_messages_count": 1,
+      "response_summary": "Tools: 1"
+    },
+    {
+      "phase": "Phase 3 (SME)",
+      "iteration": 2,
+      "tokens": 4349,
+      "input_messages_count": 3,
+      "response_summary": "Tools: 1"
+    },
+    {
+      "phase": "Phase 3 (SME)",
+      "iteration": 3,
+      "tokens": 3713,
+      "input_messages_count": 4,
+      "response_summary": "Tools: 1"
+    },
+    {
+      "phase": "Phase 3 (SME)",
+      "iteration": 4,
+      "tokens": 2736,
+      "input_messages_count": 4,
+      "response_summary": "Tools: 1"
+    },
+    {
+      "phase": "Phase 3 (SME)",
+      "iteration": 5,
+      "tokens": 4663,
+      "input_messages_count": 4,
+      "response_summary": "Tools: 1"
+    },
+    {
+      "phase": "Phase 3 (SME)",
+      "iteration": 6,
+      "tokens": 4809,
+      "input_messages_count": 4,
+      "response_summary": "Tools: 4"
+    }
+  ],
+  "total_time_sec": 78.35
+}

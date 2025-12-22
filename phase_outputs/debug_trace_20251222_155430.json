@@ -1,0 +1,105 @@
+{
+  "start_time": 1766398934.771919,
+  "total_tokens": 64501,
+  "trace": [
+    {
+      "phase": "Phase 1",
+      "iteration": 1,
+      "tokens": 4199,
+      "input_messages_count": 1,
+      "response_summary": "Text Response"
+    },
+    {
+      "phase": "Phase 2",
+      "iteration": 1,
+      "tokens": 5995,
+      "input_messages_count": 1,
+      "response_summary": "Tools: 1"
+    },
+    {
+      "phase": "Phase 2",
+      "iteration": 2,
+      "tokens": 7126,
+      "input_messages_count": 3,
+      "response_summary": "Tools: 1"
+    },
+    {
+      "phase": "Phase 2",
+      "iteration": 3,
+      "tokens": 4776,
+      "input_messages_count": 4,
+      "response_summary": "Tools: 1"
+    },
+    {
+      "phase": "Phase 2",
+      "iteration": 4,
+      "tokens": 4101,
+      "input_messages_count": 4,
+      "response_summary": "Tools: 1"
+    },
+    {
+      "phase": "Phase 2",
+      "iteration": 5,
+      "tokens": 3711,
+      "input_messages_count": 4,
+      "response_summary": "Text Response"
+    },
+    {
+      "phase": "Phase 3 (SME)",
+      "iteration": 1,
+      "tokens": 6025,
+      "input_messages_count": 1,
+      "response_summary": "Tools: 1"
+    },
+    {
+      "phase": "Phase 3 (SME)",
+      "iteration": 2,
+      "tokens": 6226,
+      "input_messages_count": 3,
+      "response_summary": "Tools: 1"
+    },
+    {
+      "phase": "Phase 3 (SME)",
+      "iteration": 3,
+      "tokens": 4426,
+      "input_messages_count": 4,
+      "response_summary": "Tools: 1"
+    },
+    {
+      "phase": "Phase 3 (SME)",
+      "iteration": 4,
+      "tokens": 3763,
+      "input_messages_count": 4,
+      "response_summary": "Tools: 1"
+    },
+    {
+      "phase": "Phase 3 (SME)",
+      "iteration": 5,
+      "tokens": 3833,
+      "input_messages_count": 4,
+      "response_summary": "Tools: 1"
+    },
+    {
+      "phase": "Phase 3 (SME)",
+      "iteration": 6,
+      "tokens": 3502,
+      "input_messages_count": 4,
+      "response_summary": "Tools: 1"
+    },
+    {
+      "phase": "Phase 3 (SME)",
+      "iteration": 7,
+      "tokens": 3483,
+      "input_messages_count": 4,
+      "response_summary": "Tools: 1"
+    },
+    {
+      "phase": "Phase 3 (SME)",
+      "iteration": 8,
+      "tokens": 3335,
+      "input_messages_count": 4,
+      "response_summary": "Text Response"
+    }
+  ],
+  "total_time_sec": 135.4
+}

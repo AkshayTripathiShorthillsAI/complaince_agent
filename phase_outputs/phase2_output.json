@@ -1,0 +1,15 @@
+{
+  "confirmed_sops": [
+    "SOP-WH-004",
+    "SOP-WH-002",
+    "SOP-WH-003"
+  ],
+  "versions": {
+    "SOP-WH-004": "1.0",
+    "SOP-WH-002": "1.0",
+    "SOP-WH-003": "1.0"
+  },
+  "mapping": {
+    "Expired Materials, Warehouse Storage, Material Quarantine, Out-of-Specification Materials": "SOP-WH-004"
+  }
+}

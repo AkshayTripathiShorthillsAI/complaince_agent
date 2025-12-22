@@ -1,0 +1,16 @@
+{
+  "intent": "AUDIT",
+  "domain": "Material Management / Warehouse Operations / Quality Assurance",
+  "entities": [
+    "Expired Materials",
+    "Warehouse Storage",
+    "Material Quarantine",
+    "Out-of-Specification Materials"
+  ],
+  "claims": [
+    "Expired materials were stored",
+    "Storage location was an approved/qualified warehouse",
+    "Action requires compliance verification against material handling SOPs"
+  ],
+  "temporal_context": null
+}
