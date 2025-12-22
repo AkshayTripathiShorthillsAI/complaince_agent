@@ -1,16 +1,14 @@
 {
-  "intent": "AUDIT",
-  "domain": "Material Management / Warehouse Operations / Quality Assurance",
+  "intent": "INSTRUCTIONAL",
+  "domain": "Quality Control",
   "entities": [
-    "Expired Materials",
-    "Warehouse Storage",
-    "Material Quarantine",
-    "Out-of-Specification Materials"
+    "HPLC",
+    "High-Performance Liquid Chromatography",
+    "System Suitability Testing",
+    "System Suitability"
   ],
-  "claims": [
-    "Expired materials were stored",
-    "Storage location was an approved/qualified warehouse",
-    "Action requires compliance verification against material handling SOPs"
-  ],
-  "temporal_context": null
+  "claims": null,
+  "temporal_context": null,
+  "process_type": "Analytical Testing Procedure",
+  "information_requested": "Step-by-step procedural guidance"
 }

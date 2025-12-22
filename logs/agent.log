@@ -5208,3 +5208,1316 @@ KeyError: 'Description'
 2025-12-22 23:15:02,972 | INFO | Bedrock call - Input: 22272, Output: 2536
 2025-12-22 23:15:02,972 | INFO | Phase 3 (Auditor) completed with 67443 tokens
 2025-12-22 23:15:02,972 | INFO | Phase 3 completed successfully
+2025-12-23 00:02:41,553 | INFO | Found credentials in environment variables.
+2025-12-23 00:02:41,784 | INFO | Optimized agent initialized with 4 skills
+2025-12-23 00:02:41,784 | INFO | Skills: query_intent_parsing, sop_triage_and_selection, compliance_auditor, subject_matter_expert
+2025-12-23 00:02:53,700 | INFO | ======================================================================
+2025-12-23 00:02:53,702 | INFO | OPTIMIZED QUERY PROCESSING STARTED
+2025-12-23 00:02:53,702 | INFO | Query: What are the steps for HPLC system suitability?
+2025-12-23 00:03:07,534 | INFO | Bedrock call - Input: 3675, Output: 746
+2025-12-23 00:03:07,535 | INFO | Phase 1 completed with 4421 tokens
+2025-12-23 00:03:07,549 | INFO | Saved Phase 1 output to phase_outputs/phase1_output.json
+2025-12-23 00:03:07,549 | INFO | Phase 1 output: {"intent": "INSTRUCTIONAL", "domain": "Quality Control", "entities": ["HPLC", "High-Performance Liquid Chromatography", "System Suitability Testing"], "claims": null}
+2025-12-23 00:03:21,764 | INFO | Bedrock call - Input: 4802, Output: 1070
+2025-12-23 00:03:21,766 | INFO | Executing Python code: 2712 chars
+2025-12-23 00:03:25,833 | INFO | Code executed successfully: 784 chars output
+2025-12-23 00:03:25,833 | INFO | Tool result summarized: 820 → 798
+2025-12-23 00:03:33,214 | INFO | Bedrock call - Input: 6089, Output: 491
+2025-12-23 00:03:33,214 | INFO | Executing Python code: 1162 chars
+2025-12-23 00:03:33,723 | INFO | Code executed successfully: 565 chars output
+2025-12-23 00:03:41,881 | INFO | Bedrock call - Input: 6694, Output: 418
+2025-12-23 00:03:41,881 | INFO | Phase 2 completed with 19564 tokens
+2025-12-23 00:03:41,896 | INFO | Saved Phase 2 output to phase_outputs/phase2_output.json
+2025-12-23 00:03:41,896 | INFO | Phase 2 output: {"confirmed_sops": ["SOP-QC-005"], "versions": {"SOP-QC-005": "1.0"}, "mapping": {"HPLC": "SOP-QC-005", "High-Performance Liquid Chromatography": "SOP-QC-005", "System Suitability Testing": "SOP-QC-005"}}
+2025-12-23 00:03:41,897 | INFO | Waiting for user confirmation
+2025-12-23 00:03:41,897 | INFO | State: {"phase": "WAITING_FOR_CONFIRM", "intent": "INSTRUCTIONAL", "confirmed_sops": ["SOP-QC-005"], "original_query": "What are the steps for HPLC system suitability?"}
+2025-12-23 00:04:15,757 | INFO | Bedrock call - Input: 4594, Output: 1044
+2025-12-23 00:04:15,757 | INFO | Executing command: docker run --rm \
+  -v "$(pwd)/config:/config:ro" \
+  -v "$(pwd)/data:/data" \
+  node:18-alpine \
+  sh -c '
+    npm install googleapis --silent && 
+    node << "EOF"
+const { google } = require("googleapis");
+const fs = require("fs");
+
+async function downloadSOPs() {
+  try {
+    // Load credentials
+    const keys = JSON.parse(fs.readFileSync("/config/gcp-oauth.keys.json"));
+    const tokens = JSON.parse(fs.readFileSync("/config/.gdrive-server-credentials.json"));
+    
+    const oauth2Client = new google.auth.OAuth2(
+      keys.client_id,
+      keys.client_secret,
+      keys.redirect_uris[0]
+    );
+    
+    oauth2Client.setCredentials({
+      access_token: tokens.access_token,
+      refresh_token: tokens.refresh_token
+    });
+    
+    const drive = google.drive({ version: "v3", auth: oauth2Client });
+    
+    // Search for SOP-QC-005
+    const targetSOPs = ["SOP-QC-005"];
+    
+    for (const sopId of targetSOPs) {
+      console.log(`[SEARCH] Looking for ${sopId}...`);
+      
+      const res = await drive.files.list({
+        q: `name contains \"${sopId}\" and trashed=false`,
+        fields: "files(id, name, mimeType)",
+        pageSize: 10
+      });
+      
+      if (res.data.files.length === 0) {
+        console.log(`[ERROR] ${sopId} not found in Google Drive`);
+        continue;
+      }
+      
+      const file = res.data.files[0];
+      console.log(`[FOUND] ${file.name} (${file.mimeType})`);
+      
+      const dest = `/data/${file.name}`;
+      
+      if (file.mimeType === "application/vnd.google-apps.document") {
+        // Export Google Doc as plain text
+        const exportRes = await drive.files.export(
+          { fileId: file.id, mimeType: "text/plain" },
+          { responseType: "stream" }
+        );
+        const writeStream = fs.createWriteStream(dest + ".txt");
+        exportRes.data.pipe(writeStream);
+        await new Promise((resolve, reject) => {
+          writeStream.on("finish", resolve);
+          writeStream.on("error", reject);
+        });
+        console.log(`[FILE_SAVED] ${dest}.txt`);
+      } else {
+        // Download binary file (PDF, etc.)
+        const fileRes = await drive.files.get(
+          { fileId: file.id, alt: "media" },
+          { responseType: "stream" }
+        );
+        const writeStream = fs.createWriteStream(dest);
+        fileRes.data.pipe(writeStream);
+        await new Promise((resolve, reject) => {
+          writeStream.on("finish", resolve);
+          writeStream.on("error", reject);
+        });
+        console.log(`[FILE_SAVED] ${dest}`);
+      }
+    }
+    
+    console.log("[COMPLETE] All SOPs downloaded");
+  } catch (error) {
+    console.error("[ERROR]", error.message);
+    process.exit(1);
+  }
+}
+
+downloadSOPs();
+EOF
+  '
+
+2025-12-23 00:04:16,546 | INFO | Command output length: 13
+2025-12-23 00:04:19,152 | INFO | Bedrock call - Input: 5656, Output: 66
+2025-12-23 00:04:19,154 | INFO | Listed directory: /Users/shtlpmac050/Documents/compliance_agent/complaince_agent/config (2 items)
+2025-12-23 00:04:27,450 | INFO | Bedrock call - Input: 5756, Output: 915
+2025-12-23 00:04:27,451 | INFO | Executing command: docker run --rm \
+  -v "${PWD}/config:/config:ro" \
+  -v "${PWD}/data:/data" \
+  node:18-alpine \
+  sh -c 'npm install googleapis 2>/dev/null && node -e "
+const { google } = require(\"googleapis\");
+const fs = require(\"fs\");
+
+async function downloadSOPs() {
+  try {
+    const keys = JSON.parse(fs.readFileSync(\"/config/gcp-oauth.keys.json\"));
+    const tokens = JSON.parse(fs.readFileSync(\"/config/.gdrive-server-credentials.json\"));
+    
+    const oauth2Client = new google.auth.OAuth2(
+      keys.client_id,
+      keys.client_secret,
+      keys.redirect_uris[0]
+    );
+    
+    oauth2Client.setCredentials({
+      access_token: tokens.access_token,
+      refresh_token: tokens.refresh_token
+    });
+    
+    const drive = google.drive({ version: \"v3\", auth: oauth2Client });
+    
+    const targetSOPs = [\"SOP-QC-005\"];
+    
+    for (const sopId of targetSOPs) {
+      console.log(\`[SEARCH] Looking for \${sopId}...\`);
+      
+      const res = await drive.files.list({
+        q: \`name contains \\\"\${sopId}\\\" and trashed=false\`,
+        fields: \"files(id, name, mimeType)\",
+        pageSize: 10
+      });
+      
+      if (res.data.files.length === 0) {
+        console.log(\`[ERROR] \${sopId} not found in Google Drive\`);
+        continue;
+      }
+      
+      const file = res.data.files[0];
+      console.log(\`[FOUND] \${file.name} (\${file.mimeType})\`);
+      
+      const dest = \`/data/\${file.name}\`;
+      
+      if (file.mimeType === \"application/vnd.google-apps.document\") {
+        const exportRes = await drive.files.export(
+          { fileId: file.id, mimeType: \"text/plain\" },
+          { responseType: \"stream\" }
+        );
+        const writeStream = fs.createWriteStream(dest + \".txt\");
+        exportRes.data.pipe(writeStream);
+        await new Promise((resolve, reject) => {
+          writeStream.on(\"finish\", resolve);
+          writeStream.on(\"error\", reject);
+        });
+        console.log(\`[FILE_SAVED] \${dest}.txt\`);
+      } else {
+        const fileRes = await drive.files.get(
+          { fileId: file.id, alt: \"media\" },
+          { responseType: \"stream\" }
+        );
+        const writeStream = fs.createWriteStream(dest);
+        fileRes.data.pipe(writeStream);
+        await new Promise((resolve, reject) => {
+          writeStream.on(\"finish\", resolve);
+          writeStream.on(\"error\", reject);
+        });
+        console.log(\`[FILE_SAVED] \${dest}\`);
+      }
+    }
+    
+    console.log(\"[COMPLETE] All SOPs downloaded\");
+  } catch (error) {
+    console.error(\"[ERROR]\", error.message);
+    process.exit(1);
+  }
+}
+
+downloadSOPs();
+"'
+
+2025-12-23 00:04:28,075 | INFO | Command output length: 13
+2025-12-23 00:04:28,075 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:04:30,441 | INFO | Bedrock call - Input: 5627, Output: 69
+2025-12-23 00:04:30,442 | INFO | Executing command: mkdir -p data
+2025-12-23 00:04:30,502 | INFO | Command output length: 13
+2025-12-23 00:04:30,503 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:04:39,642 | INFO | Bedrock call - Input: 5615, Output: 1127
+2025-12-23 00:04:39,642 | INFO | Executing Python code: 3387 chars
+2025-12-23 00:04:41,032 | INFO | Code executed successfully: 611 chars output
+2025-12-23 00:04:41,033 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:04:50,570 | INFO | Bedrock call - Input: 6079, Output: 1240
+2025-12-23 00:04:50,570 | INFO | Executing Python code: 3687 chars
+2025-12-23 00:05:01,779 | INFO | Code executed successfully: 1489 chars output
+2025-12-23 00:05:01,779 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:05:12,398 | INFO | Bedrock call - Input: 7788, Output: 1355
+2025-12-23 00:05:12,399 | INFO | Executing Python code: 4036 chars
+2025-12-23 00:05:25,018 | INFO | Code executed successfully: 387 chars output
+2025-12-23 00:05:25,018 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:05:27,762 | INFO | Bedrock call - Input: 7903, Output: 74
+2025-12-23 00:05:27,762 | INFO | Executing command: ls -la config/
+2025-12-23 00:05:27,820 | INFO | Command output length: 296
+2025-12-23 00:05:27,821 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:05:30,734 | INFO | Bedrock call - Input: 6357, Output: 64
+2025-12-23 00:05:30,738 | INFO | Read file: /Users/shtlpmac050/Documents/compliance_agent/complaince_agent/config/gcp-oauth.keys.json (463 chars)
+2025-12-23 00:05:30,738 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:05:32,934 | INFO | Bedrock call - Input: 5112, Output: 64
+2025-12-23 00:05:32,937 | INFO | Read file: /Users/shtlpmac050/Documents/compliance_agent/complaince_agent/config/.gdrive-server-credentials.json (561 chars)
+2025-12-23 00:05:32,937 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:05:43,657 | INFO | Bedrock call - Input: 5329, Output: 1095
+2025-12-23 00:05:43,658 | INFO | Executing command: docker run --rm -v "$(pwd)/config:/config:ro" -v "$(pwd)/data:/data" node:18-alpine sh -c "
+npm install googleapis --silent && 
+cat > /tmp/fetch-sop.js << 'EOFJS'
+const { google } = require('googleapis');
+const fs = require('fs');
+const path = require('path');
+
+async function main() {
+  try {
+    // Load credentials
+    const clientCreds = JSON.parse(fs.readFileSync('/config/gcp-oauth.keys.json', 'utf8'));
+    const tokens = JSON.parse(fs.readFileSync('/config/.gdrive-server-credentials.json', 'utf8'));
+    
+    const oauth2Client = new google.auth.OAuth2(
+      clientCreds.installed.client_id,
+      clientCreds.installed.client_secret,
+      clientCreds.installed.redirect_uris[0]
+    );
+    
+    oauth2Client.setCredentials({
+      access_token: tokens.access_token,
+      refresh_token: tokens.refresh_token,
+      scope: tokens.scope,
+      token_type: tokens.token_type,
+      expiry_date: tokens.expiry_date
+    });
+    
+    const drive = google.drive({ version: 'v3', auth: oauth2Client });
+    
+    // SOPs to fetch
+    const sopIds = ['SOP-QC-005'];
+    
+    for (const sopId of sopIds) {
+      console.log(\`[SEARCHING]: \${sopId}\`);
+      
+      const searchRes = await drive.files.list({
+        q: \`name contains '\${sopId}' and trashed=false\`,
+        fields: 'files(id, name, mimeType)',
+        pageSize: 10
+      });
+      
+      if (!searchRes.data.files || searchRes.data.files.length === 0) {
+        console.log(\`[NOT_FOUND]: \${sopId}\`);
+        continue;
+      }
+      
+      for (const file of searchRes.data.files) {
+        console.log(\`[FOUND]: \${file.name} (ID: \${file.id}, MIME: \${file.mimeType})\`);
+        
+        const outputPath = path.join('/data', file.name);
+        
+        try {
+          if (file.mimeType === 'application/vnd.google-apps.document') {
+            // Export Google Doc as plain text
+            const res = await drive.files.export({
+              fileId: file.id,
+              mimeType: 'text/plain'
+            }, { responseType: 'stream' });
+            
+            const dest = fs.createWriteStream(outputPath + '.txt');
+            res.data.pipe(dest);
+            
+            await new Promise((resolve, reject) => {
+              dest.on('finish', resolve);
+              dest.on('error', reject);
+            });
+            
+            console.log(\`[FILE_SAVED]: \${outputPath}.txt\`);
+          } else {
+            // Download binary file (PDF, etc.)
+            const res = await drive.files.get({
+              fileId: file.id,
+              alt: 'media'
+            }, { responseType: 'stream' });
+            
+            const dest = fs.createWriteStream(outputPath);
+            res.data.pipe(dest);
+            
+            await new Promise((resolve, reject) => {
+              dest.on('finish', resolve);
+              dest.on('error', reject);
+            });
+            
+            console.log(\`[FILE_SAVED]: \${outputPath}\`);
+          }
+        } catch (err) {
+          console.error(\`[DOWNLOAD_ERROR]: \${file.name} - \${err.message}\`);
+        }
+      }
+    }
+    
+    console.log('[RETRIEVAL_COMPLETE]');
+  } catch (err) {
+    console.error(\`[FATAL_ERROR]: \${err.message}\`);
+    process.exit(1);
+  }
+}
+
+main();
+EOFJS
+
+node /tmp/fetch-sop.js
+"
+2025-12-23 00:05:44,252 | INFO | Command output length: 468
+2025-12-23 00:05:44,252 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:05:51,860 | INFO | Bedrock call - Input: 6344, Output: 993
+2025-12-23 00:05:51,861 | INFO | Executing command: cat > /tmp/fetch-sop.js << 'EOFJS'
+const { google } = require('googleapis');
+const fs = require('fs');
+const path = require('path');
+
+async function main() {
+  try {
+    // Load credentials
+    const clientCreds = JSON.parse(fs.readFileSync('/config/gcp-oauth.keys.json', 'utf8'));
+    const tokens = JSON.parse(fs.readFileSync('/config/.gdrive-server-credentials.json', 'utf8'));
+    
+    const oauth2Client = new google.auth.OAuth2(
+      clientCreds.installed.client_id,
+      clientCreds.installed.client_secret,
+      clientCreds.installed.redirect_uris[0]
+    );
+    
+    oauth2Client.setCredentials({
+      access_token: tokens.access_token,
+      refresh_token: tokens.refresh_token,
+      scope: tokens.scope,
+      token_type: tokens.token_type,
+      expiry_date: tokens.expiry_date
+    });
+    
+    const drive = google.drive({ version: 'v3', auth: oauth2Client });
+    
+    // SOPs to fetch
+    const sopIds = ['SOP-QC-005'];
+    
+    for (const sopId of sopIds) {
+      console.log(`[SEARCHING]: ${sopId}`);
+      
+      const searchRes = await drive.files.list({
+        q: `name contains '${sopId}' and trashed=false`,
+        fields: 'files(id, name, mimeType)',
+        pageSize: 10
+      });
+      
+      if (!searchRes.data.files || searchRes.data.files.length === 0) {
+        console.log(`[NOT_FOUND]: ${sopId}`);
+        continue;
+      }
+      
+      for (const file of searchRes.data.files) {
+        console.log(`[FOUND]: ${file.name} (ID: ${file.id}, MIME: ${file.mimeType})`);
+        
+        const outputPath = path.join('/data', file.name);
+        
+        try {
+          if (file.mimeType === 'application/vnd.google-apps.document') {
+            // Export Google Doc as plain text
+            const res = await drive.files.export({
+              fileId: file.id,
+              mimeType: 'text/plain'
+            }, { responseType: 'stream' });
+            
+            const dest = fs.createWriteStream(outputPath + '.txt');
+            res.data.pipe(dest);
+            
+            await new Promise((resolve, reject) => {
+              dest.on('finish', resolve);
+              dest.on('error', reject);
+            });
+            
+            console.log(`[FILE_SAVED]: ${outputPath}.txt`);
+          } else {
+            // Download binary file (PDF, etc.)
+            const res = await drive.files.get({
+              fileId: file.id,
+              alt: 'media'
+            }, { responseType: 'stream' });
+            
+            const dest = fs.createWriteStream(outputPath);
+            res.data.pipe(dest);
+            
+            await new Promise((resolve, reject) => {
+              dest.on('finish', resolve);
+              dest.on('error', reject);
+            });
+            
+            console.log(`[FILE_SAVED]: ${outputPath}`);
+          }
+        } catch (err) {
+          console.error(`[DOWNLOAD_ERROR]: ${file.name} - ${err.message}`);
+        }
+      }
+    }
+    
+    console.log('[RETRIEVAL_COMPLETE]');
+  } catch (err) {
+    console.error(`[FATAL_ERROR]: ${err.message}`);
+    process.exit(1);
+  }
+}
+
+main();
+EOFJS
+
+2025-12-23 00:05:51,914 | INFO | Command output length: 13
+2025-12-23 00:05:51,914 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:05:51,915 | INFO | Phase 3 (SME) completed with 80266 tokens
+2025-12-23 00:05:51,915 | INFO | Phase 3 completed successfully
+2025-12-23 00:09:13,714 | INFO | Found credentials in environment variables.
+2025-12-23 00:09:13,933 | INFO | Optimized agent initialized with 4 skills
+2025-12-23 00:09:13,934 | INFO | Skills: query_intent_parsing, sop_triage_and_selection, compliance_auditor, subject_matter_expert
+2025-12-23 00:09:16,726 | INFO | ======================================================================
+2025-12-23 00:09:16,727 | INFO | OPTIMIZED QUERY PROCESSING STARTED
+2025-12-23 00:09:16,727 | INFO | Query: What are the steps for HPLC system suitability?
+2025-12-23 00:09:29,869 | INFO | Bedrock call - Input: 3675, Output: 730
+2025-12-23 00:09:29,869 | INFO | Phase 1 completed with 4405 tokens
+2025-12-23 00:09:29,872 | INFO | Saved Phase 1 output to phase_outputs/phase1_output.json
+2025-12-23 00:09:29,873 | INFO | Phase 1 output: {"intent": "INSTRUCTIONAL", "domain": "Quality Control / Analytical Testing", "entities": ["HPLC", "High-Performance Liquid Chromatography", "System Suitability Test", "System Suitability Testing"], "claims": null, "temporal_context": null, "process_type": "Procedure Extraction", "confidence": "HIGH"}
+2025-12-23 00:09:45,469 | INFO | Bedrock call - Input: 4868, Output: 1580
+2025-12-23 00:09:45,470 | INFO | Executing Python code: 4609 chars
+2025-12-23 00:09:46,126 | INFO | Code executed successfully: 1229 chars output
+2025-12-23 00:09:46,127 | INFO | Tool result summarized: 1265 → 842
+2025-12-23 00:09:54,722 | INFO | Bedrock call - Input: 6657, Output: 666
+2025-12-23 00:09:54,722 | INFO | Executing Python code: 1606 chars
+2025-12-23 00:09:55,403 | INFO | Code executed successfully: 964 chars output
+2025-12-23 00:09:55,403 | INFO | Tool result summarized: 1000 → 841
+2025-12-23 00:10:05,591 | INFO | Bedrock call - Input: 7502, Output: 461
+2025-12-23 00:10:05,591 | INFO | Phase 2 completed with 21734 tokens
+2025-12-23 00:10:05,591 | WARNING | Could not extract JSON from response
+2025-12-23 00:10:05,591 | WARNING | JSON extraction failed, attempting fallback SOP extraction
+2025-12-23 00:10:05,592 | INFO | Fallback: Found SOPs via regex: ['SOP-QC-005']
+2025-12-23 00:10:05,596 | INFO | Saved Phase 2 output to phase_outputs/phase2_output.json
+2025-12-23 00:10:05,596 | INFO | Phase 2 output: {"confirmed_sops": ["SOP-QC-005"], "versions": {"SOP-QC-005": "1.0"}, "mapping": {"HPLC, High-Performance Liquid Chromatography, System Suitability Test, System Suitability Testing": "SOP-QC-005"}}
+2025-12-23 00:10:05,596 | INFO | Waiting for user confirmation
+2025-12-23 00:10:05,597 | INFO | State: {"phase": "WAITING_FOR_CONFIRM", "intent": "INSTRUCTIONAL", "confirmed_sops": ["SOP-QC-005"], "original_query": "What are the steps for HPLC system suitability?"}
+2025-12-23 00:10:15,455 | INFO | Bedrock call - Input: 4827, Output: 197
+2025-12-23 00:10:15,456 | INFO | Executing command: ls -la /data 2>/dev/null || ls -la data 2>/dev/null || echo "Data directory not found at root, checking current context..."
+2025-12-23 00:10:15,490 | INFO | Command output length: 139
+2025-12-23 00:10:28,618 | INFO | Bedrock call - Input: 5117, Output: 1253
+2025-12-23 00:10:28,618 | INFO | Executing Python code: 3809 chars
+2025-12-23 00:10:29,162 | INFO | Code executed successfully: 67 chars output
+2025-12-23 00:10:34,151 | INFO | Bedrock call - Input: 6414, Output: 116
+2025-12-23 00:10:34,151 | INFO | Executing command: docker run --rm -v $(pwd)/config:/config -v $(pwd)/data:/data -v /tmp/fetch_sop.js:/app/fetch_sop.js node:18-alpine sh -c "npm install googleapis && node /app/fetch_sop.js"
+2025-12-23 00:10:34,799 | INFO | Command output length: 175
+2025-12-23 00:10:34,799 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:10:37,307 | INFO | Bedrock call - Input: 6315, Output: 122
+2025-12-23 00:10:37,308 | INFO | Executing command: docker run --rm -v $(pwd)/config:/config -v $(pwd)/data:/data -v /tmp/fetch_sop.js:/app/fetch_sop.js -w /app node:18-alpine sh -c "npm install googleapis 2>&1 && node fetch_sop.js"
+2025-12-23 00:10:53,192 | INFO | Command output length: 633
+2025-12-23 00:10:53,192 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:11:02,102 | INFO | Bedrock call - Input: 5369, Output: 829
+2025-12-23 00:11:02,103 | INFO | Executing Python code: 2112 chars
+2025-12-23 00:11:03,499 | ERROR | Code execution failed: 
+2025-12-23 00:11:03,499 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:11:06,200 | INFO | Bedrock call - Input: 6052, Output: 57
+2025-12-23 00:11:06,200 | INFO | Executing command: ls -la data/
+2025-12-23 00:11:06,225 | INFO | Command output length: 213
+2025-12-23 00:11:06,226 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:11:13,048 | INFO | Bedrock call - Input: 5892, Output: 823
+2025-12-23 00:11:13,049 | INFO | Executing Python code: 2221 chars
+2025-12-23 00:11:13,864 | INFO | Code executed successfully: 15558 chars output
+2025-12-23 00:11:13,864 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:11:44,358 | INFO | Bedrock call - Input: 10106, Output: 2542
+2025-12-23 00:11:44,358 | INFO | Phase 3 (SME) completed with 56031 tokens
+2025-12-23 00:11:44,358 | INFO | Phase 3 completed successfully
+2025-12-23 00:12:04,425 | INFO | ======================================================================
+2025-12-23 00:12:04,425 | INFO | OPTIMIZED QUERY PROCESSING STARTED
+2025-12-23 00:12:04,425 | INFO | Query: We stored expired materials in the approved warehouse. Is this compliant?
+2025-12-23 00:12:17,614 | INFO | Bedrock call - Input: 3675, Output: 753
+2025-12-23 00:12:17,615 | INFO | Phase 1 completed with 4428 tokens
+2025-12-23 00:12:17,617 | INFO | Saved Phase 1 output to phase_outputs/phase1_output.json
+2025-12-23 00:12:17,617 | INFO | Phase 1 output: {"intent": "AUDIT", "domain": "Warehouse Management / Material Storage / Quality Assurance", "entities": ["Expired Materials", "Approved Warehouse", "Storage Facility", "Material Status"], "claims": ["Expired materials were stored", "Storage location was an approved warehouse", "Action requires compliance verification against material storage SOPs"], "temporal_context": null}
+2025-12-23 00:12:32,318 | INFO | Bedrock call - Input: 4832, Output: 1253
+2025-12-23 00:12:32,318 | INFO | Executing Python code: 3324 chars
+2025-12-23 00:12:32,959 | INFO | Code executed successfully: 3491 chars output
+2025-12-23 00:12:32,959 | INFO | Tool result summarized: 3527 → 842
+2025-12-23 00:12:43,050 | INFO | Bedrock call - Input: 6273, Output: 824
+2025-12-23 00:12:43,050 | INFO | Executing Python code: 2297 chars
+2025-12-23 00:12:43,511 | INFO | Code executed successfully: 2623 chars output
+2025-12-23 00:12:43,511 | INFO | Tool result summarized: 2659 → 842
+2025-12-23 00:12:54,909 | INFO | Bedrock call - Input: 7287, Output: 993
+2025-12-23 00:12:54,910 | INFO | Executing Python code: 2802 chars
+2025-12-23 00:12:55,567 | INFO | Code executed successfully: 2248 chars output
+2025-12-23 00:12:55,567 | INFO | Tool result summarized: 2284 → 842
+2025-12-23 00:12:55,567 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:13:12,366 | INFO | Bedrock call - Input: 7107, Output: 1323
+2025-12-23 00:13:12,366 | INFO | Executing Python code: 3410 chars
+2025-12-23 00:13:12,929 | INFO | Code executed successfully: 2624 chars output
+2025-12-23 00:13:12,930 | INFO | Tool result summarized: 2660 → 842
+2025-12-23 00:13:12,930 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:13:24,848 | INFO | Bedrock call - Input: 7597, Output: 540
+2025-12-23 00:13:24,848 | INFO | Phase 2 completed with 38029 tokens
+2025-12-23 00:13:24,848 | WARNING | Could not extract JSON from response
+2025-12-23 00:13:24,848 | WARNING | JSON extraction failed, attempting fallback SOP extraction
+2025-12-23 00:13:24,848 | INFO | Fallback: Found SOPs via regex: ['SOP-QA-004', 'SOP-WH-004']
+2025-12-23 00:13:24,850 | INFO | Saved Phase 2 output to phase_outputs/phase2_output.json
+2025-12-23 00:13:24,851 | INFO | Phase 2 output: {"confirmed_sops": ["SOP-QA-004", "SOP-WH-004"], "versions": {"SOP-QA-004": "1.0", "SOP-WH-004": "1.0"}, "mapping": {"Expired Materials, Approved Warehouse, Storage Facility, Material Status": "SOP-QA-004"}}
+2025-12-23 00:13:24,851 | INFO | Waiting for user confirmation
+2025-12-23 00:13:24,851 | INFO | State: {"phase": "WAITING_FOR_CONFIRM", "intent": "AUDIT", "confirmed_sops": ["SOP-QA-004", "SOP-WH-004"], "original_query": "We stored expired materials in the approved warehouse. Is this compliant?"}
+2025-12-23 00:13:35,449 | INFO | Bedrock call - Input: 4913, Output: 254
+2025-12-23 00:13:35,449 | INFO | Executing command: ls -la /data/*.pdf 2>/dev/null | grep -E "(SOP-QA-004|SOP-WH-004)" || echo "Files not found in cache"
+2025-12-23 00:13:35,518 | INFO | Command output length: 47
+2025-12-23 00:13:47,572 | INFO | Bedrock call - Input: 5195, Output: 1032
+2025-12-23 00:13:47,573 | INFO | Executing Python code: 3148 chars
+2025-12-23 00:13:48,191 | INFO | Code executed successfully: 56 chars output
+2025-12-23 00:13:50,607 | INFO | Bedrock call - Input: 6268, Output: 116
+2025-12-23 00:13:50,608 | INFO | Executing command: docker run --rm -v $(pwd)/config:/config -v $(pwd)/data:/data -v /tmp/fetch_sop.js:/app/fetch_sop.js node:18-alpine sh -c "npm install googleapis && node /app/fetch_sop.js"
+2025-12-23 00:13:51,264 | INFO | Command output length: 175
+2025-12-23 00:13:51,264 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:13:53,605 | INFO | Bedrock call - Input: 6177, Output: 120
+2025-12-23 00:13:53,605 | INFO | Executing command: docker run --rm -v $(pwd)/config:/config -v $(pwd)/data:/data -v /tmp/fetch_sop.js:/app/fetch_sop.js node:18-alpine sh -c "cd /tmp && npm install googleapis && node /app/fetch_sop.js"
+2025-12-23 00:14:01,065 | INFO | Command output length: 1304
+2025-12-23 00:14:01,065 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:14:04,377 | INFO | Bedrock call - Input: 5702, Output: 94
+2025-12-23 00:14:04,378 | INFO | Executing command: ls -la /tmp/fetch_sop.js 2>&1 || echo "File does not exist"
+2025-12-23 00:14:04,403 | INFO | Command output length: 92
+2025-12-23 00:14:04,404 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:14:07,042 | INFO | Bedrock call - Input: 5669, Output: 80
+2025-12-23 00:14:07,042 | INFO | Executing command: ls -la data/*.pdf 2>&1 | head -20
+2025-12-23 00:14:07,065 | INFO | Command output length: 95
+2025-12-23 00:14:07,065 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:14:10,658 | INFO | Bedrock call - Input: 5216, Output: 119
+2025-12-23 00:14:10,658 | INFO | Executing command: ls -la data/ | grep -E "(SOP-QA-004|SOP-WH-004)"
+2025-12-23 00:14:10,682 | INFO | Command output length: 13
+2025-12-23 00:14:10,682 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:14:25,267 | INFO | Bedrock call - Input: 5195, Output: 1300
+2025-12-23 00:14:25,268 | INFO | Executing Python code: 3964 chars
+2025-12-23 00:14:25,908 | INFO | Code executed successfully: 52 chars output
+2025-12-23 00:14:25,908 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:14:55,988 | INFO | Bedrock call - Input: 6391, Output: 118
+2025-12-23 00:14:55,989 | INFO | Executing command: docker run --rm -v $(pwd)/config:/config -v $(pwd)/data:/data -v /tmp/fetch_sop_audit.js:/app/fetch_sop.js node:18-alpine sh -c "npm install googleapis && node /app/fetch_sop.js"
+2025-12-23 00:14:56,582 | INFO | Command output length: 175
+2025-12-23 00:14:56,582 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:14:59,330 | INFO | Bedrock call - Input: 6447, Output: 122
+2025-12-23 00:14:59,330 | INFO | Executing command: docker run --rm -v $(pwd)/config:/config -v $(pwd)/data:/data -v /tmp/fetch_sop_audit.js:/app/fetch_sop.js node:18-alpine sh -c "cd /tmp && npm install googleapis && node /app/fetch_sop.js"
+2025-12-23 00:15:06,840 | INFO | Command output length: 1304
+2025-12-23 00:15:06,841 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:15:18,602 | INFO | Bedrock call - Input: 5706, Output: 1057
+2025-12-23 00:15:18,603 | INFO | Executing Python code: 3781 chars
+2025-12-23 00:15:19,232 | INFO | Code executed successfully: 52 chars output
+2025-12-23 00:15:19,232 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:15:23,123 | INFO | Bedrock call - Input: 6611, Output: 118
+2025-12-23 00:15:23,123 | INFO | Executing command: docker run --rm -v $(pwd)/config:/config -v $(pwd)/data:/data -v /tmp/fetch_sop_audit.js:/app/fetch_sop.js node:18-alpine sh -c "npm install googleapis && node /app/fetch_sop.js"
+2025-12-23 00:15:23,702 | INFO | Command output length: 175
+2025-12-23 00:15:23,703 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:15:27,107 | INFO | Bedrock call - Input: 6204, Output: 122
+2025-12-23 00:15:27,107 | INFO | Executing command: docker run --rm -v $(pwd)/config:/config -v $(pwd)/data:/data -v /tmp/fetch_sop_audit.js:/app/fetch_sop.js node:18-alpine sh -c "cd /tmp && npm install googleapis && node /app/fetch_sop.js"
+2025-12-23 00:15:38,609 | INFO | Command output length: 1305
+2025-12-23 00:15:38,610 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:15:56,692 | INFO | Bedrock call - Input: 5706, Output: 1277
+2025-12-23 00:15:56,693 | INFO | Executing command: cat > /tmp/fetch_sop_audit.js << 'EOFSCRIPT'
+const fs = require('fs');
+const { google } = require('googleapis');
+
+// SOP IDs to retrieve
+const SOP_IDS = ['SOP-QA-004', 'SOP-WH-004'];
+
+async function fetchSOPs() {
+  try {
+    console.log('=== SOP Retrieval from Google Drive ===\n');
+    
+    // Load OAuth credentials
+    const keysPath = '/config/gcp-oauth.keys.json';
+    const tokensPath = '/config/.gdrive-server-credentials.json';
+    
+    if (!fs.existsSync(keysPath)) {
+      throw new Error(`OAuth keys not found at ${keysPath}`);
+    }
+    if (!fs.existsSync(tokensPath)) {
+      throw new Error(`OAuth tokens not found at ${tokensPath}`);
+    }
+    
+    const keys = JSON.parse(fs.readFileSync(keysPath, 'utf8'));
+    const tokens = JSON.parse(fs.readFileSync(tokensPath, 'utf8'));
+    
+    // Access credentials correctly from "installed" key
+    const { client_id, client_secret, redirect_uris } = keys.installed;
+    
+    // Create OAuth2 client
+    const oauth2Client = new google.auth.OAuth2(
+      client_id,
+      client_secret,
+      redirect_uris[0]
+    );
+    
+    // Set credentials with token refresh
+    oauth2Client.setCredentials({
+      access_token: tokens.access_token,
+      refresh_token: tokens.refresh_token,
+      scope: tokens.scope,
+      token_type: tokens.token_type,
+      expiry_date: tokens.expiry_date
+    });
+    
+    const drive = google.drive({ version: 'v3', auth: oauth2Client });
+    
+    // Process each SOP
+    for (const sopId of SOP_IDS) {
+      console.log(`\n[Processing] ${sopId}...`);
+      
+      // Check if file already exists
+      const filename = `${sopId}.pdf`;
+      const txtFilename = `${sopId}.txt`;
+      const pdfPath = `/data/${filename}`;
+      const txtPath = `/data/${txtFilename}`;
+      
+      if (fs.existsSync(pdfPath) || fs.existsSync(txtPath)) {
+        console.log(`✓ ${sopId} already exists in /data, skipping download`);
+        continue;
+      }
+      
+      // Search for file in Google Drive
+      const searchQuery = `name contains '${sopId}'`;
+      const searchResponse = await drive.files.list({
+        q: searchQuery,
+        fields: 'files(id, name, mimeType)',
+        pageSize: 10
+      });
+      
+      const files = searchResponse.data.files;
+      
+      if (!files || files.length === 0) {
+        console.log(`✗ No files found for ${sopId}`);
+        continue;
+      }
+      
+      // Take the first matching file
+      const file = files[0];
+      console.log(`  Found: "${file.name}" (${file.mimeType})`);
+      
+      // Download based on MIME type
+      if (file.mimeType === 'application/vnd.google-apps.document') {
+        // Google Doc - export as plain text
+        const response = await drive.files.export({
+          fileId: file.id,
+          mimeType: 'text/plain'
+        }, { responseType: 'stream' });
+        
+        const dest = fs.createWriteStream(txtPath);
+        response.data.pipe(dest);
+        
+        await new Promise((resolve, reject) => {
+          dest.on('finish', resolve);
+          dest.on('error', reject);
+        });
+        
+        console.log(`✓ Downloaded and saved to ${txtPath}`);
+      } else {
+        // PDF or other binary - download directly
+        const response = await drive.files.get({
+          fileId: file.id,
+          alt: 'media'
+        }, { responseType: 'stream' });
+        
+        const dest = fs.createWriteStream(pdfPath);
+        response.data.pipe(dest);
+        
+        await new Promise((resolve, reject) => {
+          dest.on('finish', resolve);
+          dest.on('error', reject);
+        });
+        
+        console.log(`✓ Downloaded and saved to ${pdfPath}`);
+      }
+    }
+    
+    console.log('\n=== SOP Retrieval Complete ===');
+    
+  } catch (error) {
+    console.error('Error during SOP retrieval:', error.message);
+    process.exit(1);
+  }
+}
+
+fetchSOPs();
+EOFSCRIPT
+
+2025-12-23 00:15:56,742 | INFO | Command output length: 13
+2025-12-23 00:15:56,742 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:16:01,625 | INFO | Bedrock call - Input: 6808, Output: 126
+2025-12-23 00:16:01,626 | INFO | Executing command: docker run --rm -v $(pwd)/config:/config -v $(pwd)/data:/data -v /tmp/fetch_sop_audit.js:/tmp/fetch_sop_audit.js node:18-alpine sh -c "npm install --prefix /tmp googleapis && node /tmp/fetch_sop_audit.js"
+2025-12-23 00:16:15,101 | INFO | Command output length: 734
+2025-12-23 00:16:15,102 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:16:15,102 | INFO | Phase 3 (Auditor) completed with 94263 tokens
+2025-12-23 00:16:15,102 | INFO | Phase 3 completed successfully
+2025-12-23 00:22:58,327 | INFO | Found credentials in environment variables.
+2025-12-23 00:22:58,531 | INFO | Optimized agent initialized with 4 skills
+2025-12-23 00:22:58,531 | INFO | Skills: query_intent_parsing, sop_triage_and_selection, compliance_auditor, subject_matter_expert
+2025-12-23 00:23:07,652 | INFO | ======================================================================
+2025-12-23 00:23:07,653 | INFO | OPTIMIZED QUERY PROCESSING STARTED
+2025-12-23 00:23:07,653 | INFO | Query: We stored expired materials in the approved warehouse. Is this compliant?
+2025-12-23 00:23:22,470 | INFO | Bedrock call - Input: 3675, Output: 775
+2025-12-23 00:23:22,470 | INFO | Phase 1 completed with 4450 tokens
+2025-12-23 00:23:22,474 | INFO | Saved Phase 1 output to phase_outputs/phase1_output.json
+2025-12-23 00:23:22,475 | INFO | Phase 1 output: {"intent": "AUDIT", "domain": "Warehouse Operations / Material Management / Quality Assurance", "entities": ["Expired Materials", "Approved Warehouse", "Material Storage", "Material Status Management"], "claims": ["Expired materials were stored in warehouse", "Storage location was designated/approved warehouse", "Storage of expired materials is compliant action"], "temporal_context": null}
+2025-12-23 00:23:34,949 | INFO | Bedrock call - Input: 4834, Output: 938
+2025-12-23 00:23:34,950 | INFO | Executing Python code: 2484 chars
+2025-12-23 00:23:37,529 | INFO | Code executed successfully: 2128 chars output
+2025-12-23 00:23:37,529 | INFO | Tool result summarized: 2164 → 842
+2025-12-23 00:23:49,343 | INFO | Bedrock call - Input: 5949, Output: 947
+2025-12-23 00:23:49,343 | INFO | Executing Python code: 2409 chars
+2025-12-23 00:23:49,925 | INFO | Code executed successfully: 2580 chars output
+2025-12-23 00:23:49,925 | INFO | Tool result summarized: 2616 → 842
+2025-12-23 00:24:04,206 | INFO | Bedrock call - Input: 7094, Output: 870
+2025-12-23 00:24:04,207 | INFO | Executing Python code: 2167 chars
+2025-12-23 00:24:04,837 | INFO | Code executed successfully: 1664 chars output
+2025-12-23 00:24:04,837 | INFO | Tool result summarized: 1700 → 842
+2025-12-23 00:24:04,837 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:24:21,592 | INFO | Bedrock call - Input: 7075, Output: 553
+2025-12-23 00:24:21,592 | INFO | Phase 2 completed with 28260 tokens
+2025-12-23 00:24:21,593 | WARNING | Could not extract JSON from response
+2025-12-23 00:24:21,593 | WARNING | JSON extraction failed, attempting fallback SOP extraction
+2025-12-23 00:24:21,593 | INFO | Fallback: Found SOPs via regex: ['SOP-QA-008', 'SOP-WH-003', 'SOP-WH-002']
+2025-12-23 00:24:21,597 | INFO | Saved Phase 2 output to phase_outputs/phase2_output.json
+2025-12-23 00:24:21,598 | INFO | Phase 2 output: {"confirmed_sops": ["SOP-QA-008", "SOP-WH-003", "SOP-WH-002"], "versions": {"SOP-QA-008": "1.0", "SOP-WH-003": "1.0", "SOP-WH-002": "1.0"}, "mapping": {"Expired Materials, Approved Warehouse, Material Storage, Material Status Management": "SOP-QA-008"}}
+2025-12-23 00:24:21,598 | INFO | Waiting for user confirmation
+2025-12-23 00:24:21,598 | INFO | State: {"phase": "WAITING_FOR_CONFIRM", "intent": "AUDIT", "confirmed_sops": ["SOP-QA-008", "SOP-WH-003", "SOP-WH-002"], "original_query": "We stored expired materials in the approved warehouse. Is this compliant?"}
+2025-12-23 00:24:43,863 | INFO | Bedrock call - Input: 5226, Output: 134
+2025-12-23 00:24:43,863 | INFO | Executing command: ls -la data/*.pdf 2>/dev/null || echo "No cached PDFs found"
+2025-12-23 00:24:43,915 | INFO | Command output length: 43
+2025-12-23 00:24:54,742 | INFO | Bedrock call - Input: 5388, Output: 976
+2025-12-23 00:24:54,743 | INFO | Executing command: cat > /tmp/fetch_sop.js << 'EOF'
+const { google } = require('googleapis');
+const fs = require('fs');
+const path = require('path');
+
+async function fetchSOPs() {
+  try {
+    // Load OAuth credentials
+    const keysContent = fs.readFileSync('/config/gcp-oauth.keys.json', 'utf8');
+    const keys = JSON.parse(keysContent);
+    const { client_id, client_secret, redirect_uris } = keys.installed;
+
+    // Load access tokens
+    const tokenContent = fs.readFileSync('/config/.gdrive-server-credentials.json', 'utf8');
+    const tokens = JSON.parse(tokenContent);
+
+    // Create OAuth2 client
+    const oauth2Client = new google.auth.OAuth2(
+      client_id,
+      client_secret,
+      redirect_uris[0]
+    );
+    oauth2Client.setCredentials(tokens);
+
+    const drive = google.drive({ version: 'v3', auth: oauth2Client });
+
+    // Target SOPs
+    const sopIds = ['SOP-QA-008', 'SOP-WH-003', 'SOP-WH-002'];
+
+    for (const sopId of sopIds) {
+      console.log(`\n[FETCH] Searching for ${sopId}...`);
+      
+      // Search for file
+      const response = await drive.files.list({
+        q: `name contains '${sopId}' and trashed=false`,
+        fields: 'files(id, name, mimeType)',
+        spaces: 'drive'
+      });
+
+      if (response.data.files.length === 0) {
+        console.log(`[WARN] ${sopId} not found in Drive`);
+        continue;
+      }
+
+      const file = response.data.files[0];
+      console.log(`[FOUND] ${file.name} (${file.mimeType})`);
+
+      const destPath = `/data/${file.name}`;
+
+      // Download based on MIME type
+      if (file.mimeType === 'application/vnd.google-apps.document') {
+        // Export Google Doc as plain text
+        const exportResponse = await drive.files.export(
+          { fileId: file.id, mimeType: 'text/plain' },
+          { responseType: 'stream' }
+        );
+        const writer = fs.createWriteStream(destPath.replace('.pdf', '.txt'));
+        exportResponse.data.pipe(writer);
+        await new Promise((resolve, reject) => {
+          writer.on('finish', resolve);
+          writer.on('error', reject);
+        });
+        console.log(`[SAVED] ${destPath.replace('.pdf', '.txt')}`);
+      } else {
+        // Download binary file (PDF)
+        const fileResponse = await drive.files.get(
+          { fileId: file.id, alt: 'media' },
+          { responseType: 'stream' }
+        );
+        const writer = fs.createWriteStream(destPath);
+        fileResponse.data.pipe(writer);
+        await new Promise((resolve, reject) => {
+          writer.on('finish', resolve);
+          writer.on('error', reject);
+        });
+        console.log(`[SAVED] ${destPath}`);
+      }
+    }
+
+    console.log('\n[COMPLETE] All SOPs fetched successfully');
+  } catch (error) {
+    console.error('[ERROR]', error.message);
+    process.exit(1);
+  }
+}
+
+fetchSOPs();
+EOF
+echo "Script written to /tmp/fetch_sop.js"
+2025-12-23 00:24:54,792 | INFO | Command output length: 58
+2025-12-23 00:24:57,544 | INFO | Bedrock call - Input: 6399, Output: 142
+2025-12-23 00:24:57,545 | INFO | Executing command: docker run --rm -v $(pwd)/config:/config -v $(pwd)/data:/data -v /tmp/fetch_sop.js:/tmp/fetch_sop.js node:18-alpine sh -c "cd /tmp && npm init -y >/dev/null 2>&1 && npm install googleapis >/dev/null 2>&1 && node fetch_sop.js"
+2025-12-23 00:25:15,603 | INFO | Command output length: 385
+2025-12-23 00:25:15,603 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:25:25,142 | INFO | Bedrock call - Input: 6568, Output: 694
+2025-12-23 00:25:25,143 | INFO | Executing Python code: 1795 chars
+2025-12-23 00:25:26,313 | ERROR | Code execution failed: 
+2025-12-23 00:25:26,314 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:25:29,331 | INFO | Bedrock call - Input: 6299, Output: 108
+2025-12-23 00:25:29,331 | INFO | Executing command: ls -la data/ 2>/dev/null || ls -la /data/ 2>/dev/null || find . -name "*.pdf" -type f 2>/dev/null | head -20
+2025-12-23 00:25:29,358 | INFO | Command output length: 352
+2025-12-23 00:25:29,358 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:25:34,177 | INFO | Bedrock call - Input: 6292, Output: 523
+2025-12-23 00:25:34,178 | INFO | Executing Python code: 1364 chars
+2025-12-23 00:25:34,871 | INFO | Code executed successfully: 47974 chars output
+2025-12-23 00:25:34,871 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:26:28,173 | INFO | Bedrock call - Input: 18044, Output: 2974
+2025-12-23 00:26:28,173 | INFO | Phase 3 (Auditor) completed with 59767 tokens
+2025-12-23 00:26:28,173 | INFO | Phase 3 completed successfully
+2025-12-23 00:27:34,435 | INFO | ======================================================================
+2025-12-23 00:27:34,437 | INFO | OPTIMIZED QUERY PROCESSING STARTED
+2025-12-23 00:27:34,437 | INFO | Query: What are the steps for HPLC system suitability?
+2025-12-23 00:27:46,548 | INFO | Bedrock call - Input: 3675, Output: 745
+2025-12-23 00:27:46,549 | INFO | Phase 1 completed with 4420 tokens
+2025-12-23 00:27:46,554 | INFO | Saved Phase 1 output to phase_outputs/phase1_output.json
+2025-12-23 00:27:46,554 | INFO | Phase 1 output: {"intent": "INSTRUCTIONAL", "domain": "Quality Control / Analytical Testing", "entities": ["HPLC", "High-Performance Liquid Chromatography", "System Suitability Testing", "Analytical Equipment"], "claims": null, "temporal_context": null, "process_type": "Pre-Analysis Verification Procedure"}
+2025-12-23 00:28:03,495 | INFO | Bedrock call - Input: 4851, Output: 1434
+2025-12-23 00:28:03,495 | INFO | Executing Python code: 3831 chars
+2025-12-23 00:28:04,406 | INFO | Code executed successfully: 2479 chars output
+2025-12-23 00:28:04,406 | INFO | Tool result summarized: 2515 → 842
+2025-12-23 00:28:07,777 | INFO | Bedrock call - Input: 6495, Output: 222
+2025-12-23 00:28:07,778 | INFO | Executing Python code: 450 chars
+2025-12-23 00:28:08,307 | ERROR | Code execution failed: Traceback (most recent call last):
+  File "/Users/shtlpmac050/Documents/compliance_agent/complaince_agent/compliance_agent_env/lib/python3.13/site-packages/pandas/core/indexes/base.py", line 3812, in get_loc
+    return self._engine.get_loc(casted_key)
+           ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+  File "pandas/_libs/index.pyx", line 167, in pandas._libs.index.IndexEngine.get_loc
+  File "pandas/_libs/index.pyx", line 196, in pandas._libs.index.IndexEngine.get_loc
+  File "pandas/_libs/hashtable_class_helper.pxi", line 7088, in pandas._libs.hashtable.PyObjectHashTable.get_item
+  File "pandas/_libs/hashtable_class_helper.pxi", line 7096, in pandas._libs.hashtable.PyObjectHashTable.get_item
+KeyError: 'Matched Terms'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/var/folders/tj/txk_wq8n4sj_tqk2jmvr01sh0000gn/T/tmp0q5nkx4z.py", line 28, in <module>
+    print(f"Matched Terms: {row['Matched Terms']}")
+                            ~~~^^^^^^^^^^^^^^^^^
+  File "/Users/shtlpmac050/Documents/compliance_agent/complaince_agent/compliance_agent_env/lib/python3.13/site-packages/pandas/core/series.py", line 1133, in __getitem__
+    return self._get_value(key)
+           ~~~~~~~~~~~~~~~^^^^^
+  File "/Users/shtlpmac050/Documents/compliance_agent/complaince_agent/compliance_agent_env/lib/python3.13/site-packages/pandas/core/series.py", line 1249, in _get_value
+    loc = self.index.get_loc(label)
+  File "/Users/shtlpmac050/Documents/compliance_agent/complaince_agent/compliance_agent_env/lib/python3.13/site-packages/pandas/core/indexes/base.py", line 3819, in get_loc
+    raise KeyError(key) from err
+KeyError: 'Matched Terms'
+
+2025-12-23 00:28:08,307 | INFO | Tool result summarized: 2044 → 332
+2025-12-23 00:28:20,891 | INFO | Bedrock call - Input: 6794, Output: 721
+2025-12-23 00:28:20,893 | INFO | Phase 2 completed with 20517 tokens
+2025-12-23 00:28:20,893 | WARNING | Could not extract JSON from response
+2025-12-23 00:28:20,893 | WARNING | JSON extraction failed, attempting fallback SOP extraction
+2025-12-23 00:28:20,893 | INFO | Fallback: Found SOPs via regex: ['SOP-QC-005', 'SOP-QC-007', 'SOP-QC-008', 'SOP-QC-009']
+2025-12-23 00:28:20,895 | INFO | Saved Phase 2 output to phase_outputs/phase2_output.json
+2025-12-23 00:28:20,896 | INFO | Phase 2 output: {"confirmed_sops": ["SOP-QC-005", "SOP-QC-007", "SOP-QC-008", "SOP-QC-009"], "versions": {"SOP-QC-005": "1.0", "SOP-QC-007": "1.0", "SOP-QC-008": "1.0", "SOP-QC-009": "1.0"}, "mapping": {"HPLC, High-Performance Liquid Chromatography, System Suitability Testing, Analytical Equipment": "SOP-QC-005"}}
+2025-12-23 00:28:20,896 | INFO | Waiting for user confirmation
+2025-12-23 00:28:20,896 | INFO | State: {"phase": "WAITING_FOR_CONFIRM", "intent": "INSTRUCTIONAL", "confirmed_sops": ["SOP-QC-005", "SOP-QC-007", "SOP-QC-008", "SOP-QC-009"], "original_query": "What are the steps for HPLC system suitability?"}
+2025-12-23 00:28:37,803 | INFO | Bedrock call - Input: 5175, Output: 192
+2025-12-23 00:28:37,803 | INFO | Executing command: ls data/*.pdf 2>/dev/null || echo "No cached files found"
+2025-12-23 00:28:37,828 | INFO | Command output length: 82
+2025-12-23 00:28:49,214 | INFO | Bedrock call - Input: 5425, Output: 1021
+2025-12-23 00:28:49,214 | INFO | Executing Python code: 3027 chars
+2025-12-23 00:28:49,844 | INFO | Code executed successfully: 56 chars output
+2025-12-23 00:28:52,567 | INFO | Bedrock call - Input: 6487, Output: 134
+2025-12-23 00:28:52,567 | INFO | Executing command: docker run --rm -v $(pwd)/config:/config -v $(pwd)/data:/data -v /tmp/fetch_sop.js:/app/fetch_sop.js -w /app node:18-alpine sh -c "npm init -y > /dev/null 2>&1 && npm install googleapis --silent && node fetch_sop.js"
+2025-12-23 00:29:12,264 | INFO | Command output length: 506
+2025-12-23 00:29:12,264 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:29:20,079 | INFO | Bedrock call - Input: 6692, Output: 599
+2025-12-23 00:29:20,079 | INFO | Executing Python code: 1505 chars
+2025-12-23 00:29:20,809 | INFO | Code executed successfully: 178 chars output
+2025-12-23 00:29:20,809 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:29:24,549 | INFO | Bedrock call - Input: 6283, Output: 97
+2025-12-23 00:29:24,550 | INFO | Executing command: ls -lah data/ 2>/dev/null || echo "data/ directory not found"
+2025-12-23 00:29:24,580 | INFO | Command output length: 628
+2025-12-23 00:29:24,580 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:29:32,791 | INFO | Bedrock call - Input: 6298, Output: 696
+2025-12-23 00:29:32,791 | INFO | Executing Python code: 1758 chars
+2025-12-23 00:29:33,503 | INFO | Code executed successfully: 59098 chars output
+2025-12-23 00:29:33,504 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:30:01,820 | INFO | Bedrock call - Input: 21640, Output: 1606
+2025-12-23 00:30:01,820 | INFO | Phase 3 (SME) completed with 62345 tokens
+2025-12-23 00:30:01,821 | INFO | Phase 3 completed successfully
+2025-12-23 00:30:37,818 | INFO | ======================================================================
+2025-12-23 00:30:37,818 | INFO | OPTIMIZED QUERY PROCESSING STARTED
+2025-12-23 00:30:37,818 | INFO | Query: What are the steps for HPLC system suitability?
+2025-12-23 00:30:49,330 | INFO | Bedrock call - Input: 3675, Output: 712
+2025-12-23 00:30:49,330 | INFO | Phase 1 completed with 4387 tokens
+2025-12-23 00:30:49,334 | INFO | Saved Phase 1 output to phase_outputs/phase1_output.json
+2025-12-23 00:30:49,334 | INFO | Phase 1 output: {"intent": "INSTRUCTIONAL", "domain": "Quality Control / Analytical Testing", "entities": ["HPLC System", "System Suitability Testing", "Analytical Equipment"], "claims": null, "temporal_context": null, "process_type": "Testing Procedure", "normalized_query": "Procedure for High-Performance Liquid Chromatography System Suitability Testing"}
+2025-12-23 00:31:06,333 | INFO | Bedrock call - Input: 4835, Output: 1392
+2025-12-23 00:31:06,333 | INFO | Executing Python code: 3798 chars
+2025-12-23 00:31:07,031 | INFO | Code executed successfully: 3807 chars output
+2025-12-23 00:31:07,031 | INFO | Tool result summarized: 3843 → 842
+2025-12-23 00:31:16,569 | INFO | Bedrock call - Input: 6377, Output: 737
+2025-12-23 00:31:16,569 | INFO | Executing Python code: 1950 chars
+2025-12-23 00:31:17,089 | INFO | Code executed successfully: 1018 chars output
+2025-12-23 00:31:17,089 | INFO | Tool result summarized: 1054 → 842
+2025-12-23 00:31:26,810 | INFO | Bedrock call - Input: 7371, Output: 503
+2025-12-23 00:31:26,811 | INFO | Phase 2 completed with 21215 tokens
+2025-12-23 00:31:26,811 | WARNING | Could not extract JSON from response
+2025-12-23 00:31:26,811 | WARNING | JSON extraction failed, attempting fallback SOP extraction
+2025-12-23 00:31:26,811 | INFO | Fallback: Found SOPs via regex: ['SOP-QC-005']
+2025-12-23 00:31:26,815 | INFO | Saved Phase 2 output to phase_outputs/phase2_output.json
+2025-12-23 00:31:26,815 | INFO | Phase 2 output: {"confirmed_sops": ["SOP-QC-005"], "versions": {"SOP-QC-005": "1.0"}, "mapping": {"HPLC System, System Suitability Testing, Analytical Equipment": "SOP-QC-005"}}
+2025-12-23 00:31:26,816 | INFO | Waiting for user confirmation
+2025-12-23 00:31:26,816 | INFO | State: {"phase": "WAITING_FOR_CONFIRM", "intent": "INSTRUCTIONAL", "confirmed_sops": ["SOP-QC-005"], "original_query": "What are the steps for HPLC system suitability?"}
+2025-12-23 00:31:38,493 | INFO | Bedrock call - Input: 5084, Output: 209
+2025-12-23 00:31:38,493 | INFO | Executing command: ls -lah data/*.pdf 2>/dev/null || echo "No PDFs found in cache"
+2025-12-23 00:31:38,516 | INFO | Command output length: 45
+2025-12-23 00:31:49,853 | INFO | Bedrock call - Input: 5322, Output: 1067
+2025-12-23 00:31:49,853 | INFO | Executing Python code: 3182 chars
+2025-12-23 00:31:50,457 | INFO | Code executed successfully: 72 chars output
+2025-12-23 00:31:54,048 | INFO | Bedrock call - Input: 6440, Output: 152
+2025-12-23 00:31:54,048 | INFO | Executing command: docker run --rm -v $(pwd)/config:/config -v $(pwd)/data:/data -v /tmp/fetch_sop.js:/tmp/fetch_sop.js node:18-alpine sh -c "cd /tmp && npm init -y >/dev/null 2>&1 && npm install googleapis >/dev/null 2>&1 && node fetch_sop.js"
+2025-12-23 00:32:05,329 | INFO | Command output length: 191
+2025-12-23 00:32:05,329 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:32:15,301 | INFO | Bedrock call - Input: 6444, Output: 843
+2025-12-23 00:32:15,302 | INFO | Executing Python code: 2210 chars
+2025-12-23 00:32:16,126 | INFO | Code executed successfully: 356 chars output
+2025-12-23 00:32:16,126 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:32:21,179 | INFO | Bedrock call - Input: 6240, Output: 95
+2025-12-23 00:32:21,179 | INFO | Executing command: ls -lah data/ 2>&1
+2025-12-23 00:32:21,205 | INFO | Command output length: 213
+2025-12-23 00:32:21,206 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:32:29,681 | INFO | Bedrock call - Input: 6227, Output: 581
+2025-12-23 00:32:29,682 | INFO | Executing Python code: 1353 chars
+2025-12-23 00:32:30,409 | INFO | Code executed successfully: 15733 chars output
+2025-12-23 00:32:30,410 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:32:58,562 | INFO | Bedrock call - Input: 10175, Output: 2304
+2025-12-23 00:32:58,562 | INFO | Phase 3 (SME) completed with 51183 tokens
+2025-12-23 00:32:58,562 | INFO | Phase 3 completed successfully
+2025-12-23 00:37:05,698 | INFO | Found credentials in environment variables.
+2025-12-23 00:37:05,927 | INFO | Optimized agent initialized with 4 skills
+2025-12-23 00:37:05,927 | INFO | Skills: query_intent_parsing, sop_triage_and_selection, compliance_auditor, subject_matter_expert
+2025-12-23 00:37:09,669 | INFO | ======================================================================
+2025-12-23 00:37:09,669 | INFO | OPTIMIZED QUERY PROCESSING STARTED
+2025-12-23 00:37:09,670 | INFO | Query: We stored expired materials in the approved warehouse. Is this compliant?
+2025-12-23 00:37:27,290 | INFO | Bedrock call - Input: 3675, Output: 888
+2025-12-23 00:37:27,291 | INFO | Phase 1 completed with 4563 tokens
+2025-12-23 00:37:27,294 | INFO | Saved Phase 1 output to phase_outputs/phase1_output.json
+2025-12-23 00:37:27,294 | INFO | Phase 1 output: {"intent": "AUDIT", "domain": "Quality Assurance / Warehouse Operations / Material Management", "entities": ["Expired Materials", "Rejected Materials", "Warehouse", "Approved Storage Area", "Material Storage"], "claims": ["Expired materials were stored", "Storage location was an approved warehouse", "No mention of segregation or quarantine procedures"], "temporal_context": null}
+2025-12-23 00:37:45,561 | INFO | Bedrock call - Input: 4847, Output: 1300
+2025-12-23 00:37:45,561 | INFO | Executing Python code: 3660 chars
+2025-12-23 00:37:48,796 | INFO | Code executed successfully: 2825 chars output
+2025-12-23 00:37:48,796 | INFO | Tool result summarized: 2861 → 842
+2025-12-23 00:38:02,234 | INFO | Bedrock call - Input: 6334, Output: 1160
+2025-12-23 00:38:02,234 | INFO | Executing Python code: 3443 chars
+2025-12-23 00:38:02,952 | INFO | Code executed successfully: 2587 chars output
+2025-12-23 00:38:02,952 | INFO | Tool result summarized: 2623 → 842
+2025-12-23 00:38:11,478 | INFO | Bedrock call - Input: 7698, Output: 482
+2025-12-23 00:38:11,479 | INFO | Phase 2 completed with 21821 tokens
+2025-12-23 00:38:11,479 | WARNING | Could not extract JSON from response
+2025-12-23 00:38:11,479 | WARNING | JSON extraction failed, attempting fallback SOP extraction
+2025-12-23 00:38:11,480 | INFO | Fallback: Found SOPs via regex: ['SOP-WH-004', 'SOP-WH-002']
+2025-12-23 00:38:11,484 | INFO | Saved Phase 2 output to phase_outputs/phase2_output.json
+2025-12-23 00:38:11,484 | INFO | Phase 2 output: {"confirmed_sops": ["SOP-WH-004", "SOP-WH-002"], "versions": {"SOP-WH-004": "1.0", "SOP-WH-002": "1.0"}, "mapping": {"Expired Materials, Rejected Materials, Warehouse, Approved Storage Area, Material Storage": "SOP-WH-004"}}
+2025-12-23 00:38:11,484 | INFO | Waiting for user confirmation
+2025-12-23 00:38:11,485 | INFO | State: {"phase": "WAITING_FOR_CONFIRM", "intent": "AUDIT", "confirmed_sops": ["SOP-WH-004", "SOP-WH-002"], "original_query": "We stored expired materials in the approved warehouse. Is this compliant?"}
+2025-12-23 00:38:34,254 | INFO | Bedrock call - Input: 5199, Output: 211
+2025-12-23 00:38:34,255 | INFO | Executing command: ls -lh data/*.pdf 2>/dev/null || echo "No cached PDFs found"
+2025-12-23 00:38:34,280 | INFO | Command output length: 43
+2025-12-23 00:38:45,779 | INFO | Bedrock call - Input: 5438, Output: 1054
+2025-12-23 00:38:45,780 | INFO | Executing command: cat > /tmp/fetch_sop.js << 'SCRIPT_END'
+const { google } = require('googleapis');
+const fs = require('fs');
+const path = require('path');
+
+async function downloadSOPs() {
+  try {
+    // Load OAuth credentials
+    const keysContent = fs.readFileSync('/config/gcp-oauth.keys.json', 'utf8');
+    const keys = JSON.parse(keysContent);
+    const { client_id, client_secret, redirect_uris } = keys.installed;
+    
+    // Load tokens
+    const tokenContent = fs.readFileSync('/config/.gdrive-server-credentials.json', 'utf8');
+    const tokens = JSON.parse(tokenContent);
+    
+    // Create OAuth2 client
+    const oauth2Client = new google.auth.OAuth2(
+      client_id,
+      client_secret,
+      redirect_uris[0]
+    );
+    
+    oauth2Client.setCredentials({
+      access_token: tokens.access_token,
+      refresh_token: tokens.refresh_token,
+      token_type: 'Bearer',
+      expiry_date: tokens.expiry_date
+    });
+    
+    const drive = google.drive({ version: 'v3', auth: oauth2Client });
+    
+    // SOPs to fetch
+    const sopIds = ['SOP-WH-004', 'SOP-WH-002'];
+    
+    for (const sopId of sopIds) {
+      console.log(`\n🔍 Searching for ${sopId}...`);
+      
+      // Search for file
+      const searchRes = await drive.files.list({
+        q: `name contains '${sopId}' and trashed=false`,
+        fields: 'files(id, name, mimeType)',
+        pageSize: 5
+      });
+      
+      if (searchRes.data.files.length === 0) {
+        console.log(`❌ ${sopId} not found in Drive`);
+        continue;
+      }
+      
+      const file = searchRes.data.files[0];
+      console.log(`✅ Found: ${file.name} (${file.mimeType})`);
+      
+      const outputPath = `/data/${file.name}`;
+      
+      // Download based on mime type
+      if (file.mimeType === 'application/vnd.google-apps.document') {
+        // Google Doc - export as text
+        const exportRes = await drive.files.export(
+          { fileId: file.id, mimeType: 'text/plain' },
+          { responseType: 'stream' }
+        );
+        const dest = fs.createWriteStream(outputPath.replace('.pdf', '.txt'));
+        exportRes.data.pipe(dest);
+        await new Promise((resolve, reject) => {
+          dest.on('finish', resolve);
+          dest.on('error', reject);
+        });
+        console.log(`📥 Downloaded to ${outputPath.replace('.pdf', '.txt')}`);
+      } else {
+        // Binary file (PDF)
+        const fileRes = await drive.files.get(
+          { fileId: file.id, alt: 'media' },
+          { responseType: 'stream' }
+        );
+        const dest = fs.createWriteStream(outputPath);
+        fileRes.data.pipe(dest);
+        await new Promise((resolve, reject) => {
+          dest.on('finish', resolve);
+          dest.on('error', reject);
+        });
+        console.log(`📥 Downloaded to ${outputPath}`);
+      }
+    }
+    
+    console.log('\n✅ All SOPs retrieved successfully');
+  } catch (error) {
+    console.error('❌ Error:', error.message);
+    if (error.response) {
+      console.error('Response:', error.response.data);
+    }
+    process.exit(1);
+  }
+}
+
+downloadSOPs();
+SCRIPT_END
+echo "Script written to /tmp/fetch_sop.js"
+2025-12-23 00:38:45,849 | INFO | Command output length: 58
+2025-12-23 00:38:48,734 | INFO | Bedrock call - Input: 6527, Output: 148
+2025-12-23 00:38:48,735 | INFO | Executing command: docker run --rm -v $(pwd)/config:/config -v $(pwd)/data:/data -v /tmp/fetch_sop.js:/app/fetch_sop.js -w /app node:18-alpine sh -c "npm init -y > /dev/null 2>&1 && npm install googleapis --silent && node fetch_sop.js"
+2025-12-23 00:39:01,827 | INFO | Command output length: 277
+2025-12-23 00:39:01,828 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:39:09,997 | INFO | Bedrock call - Input: 6575, Output: 737
+2025-12-23 00:39:09,997 | INFO | Executing Python code: 1896 chars
+2025-12-23 00:39:11,214 | ERROR | Code execution failed: 
+2025-12-23 00:39:11,214 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:39:13,989 | INFO | Bedrock call - Input: 6274, Output: 78
+2025-12-23 00:39:13,990 | INFO | Executing command: ls -la data/
+2025-12-23 00:39:14,029 | INFO | Command output length: 283
+2025-12-23 00:39:14,029 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:39:18,900 | INFO | Bedrock call - Input: 6242, Output: 328
+2025-12-23 00:39:18,900 | INFO | Executing command: docker run --rm -v $(pwd)/data:/data python:3.11-slim sh -c "pip install -q PyMuPDF && python3 -c \"
+import fitz
+import glob
+
+print('='*80)
+print('EXTRACTING SOP CONTENT')
+print('='*80)
+
+for pdf_path in sorted(glob.glob('/data/*.pdf')):
+    filename = pdf_path.split('/')[-1]
+    print(f'\n{\"=\"*80}')
+    print(f'FILE: {filename}')
+    print(f'{\"=\"*80}\n')
+    
+    try:
+        doc = fitz.open(pdf_path)
+        for page_num in range(len(doc)):
+            page = doc[page_num]
+            print(page.get_text())
+        doc.close()
+    except Exception as e:
+        print(f'ERROR extracting {filename}: {e}')
+
+print(f'\n{\"=\"*80}')
+print('EXTRACTION COMPLETE')
+print(f'{\"=\"*80}')
+\""
+2025-12-23 00:39:27,277 | INFO | Command output length: 480
+2025-12-23 00:39:27,278 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:39:31,147 | INFO | Bedrock call - Input: 5931, Output: 318
+2025-12-23 00:39:31,147 | INFO | Executing command: docker run --rm -v $(pwd)/data:/data python:3.11-slim sh -c "pip install -q PyMuPDF && python3 << 'PYEOF'
+import fitz
+import glob
+
+print('='*80)
+print('EXTRACTING SOP CONTENT')
+print('='*80)
+
+for pdf_path in sorted(glob.glob('/data/*.pdf')):
+    filename = pdf_path.split('/')[-1]
+    print('\n' + '='*80)
+    print(f'FILE: {filename}')
+    print('='*80 + '\n')
+    
+    try:
+        doc = fitz.open(pdf_path)
+        for page_num in range(len(doc)):
+            page = doc[page_num]
+            print(page.get_text())
+        doc.close()
+    except Exception as e:
+        print(f'ERROR extracting {filename}: {e}')
+
+print('\n' + '='*80)
+print('EXTRACTION COMPLETE')
+print('='*80)
+PYEOF
+"
+2025-12-23 00:39:37,846 | INFO | Command output length: 39363
+2025-12-23 00:39:37,847 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:40:14,198 | INFO | Bedrock call - Input: 15668, Output: 2532
+2025-12-23 00:40:14,199 | INFO | Phase 3 (Auditor) completed with 63260 tokens
+2025-12-23 00:40:14,199 | INFO | Phase 3 completed successfully
+2025-12-23 00:40:33,633 | INFO | ======================================================================
+2025-12-23 00:40:33,633 | INFO | OPTIMIZED QUERY PROCESSING STARTED
+2025-12-23 00:40:33,633 | INFO | Query: What are the steps for HPLC system suitability?
+2025-12-23 00:40:45,945 | INFO | Bedrock call - Input: 3675, Output: 728
+2025-12-23 00:40:45,946 | INFO | Phase 1 completed with 4403 tokens
+2025-12-23 00:40:45,949 | INFO | Saved Phase 1 output to phase_outputs/phase1_output.json
+2025-12-23 00:40:45,949 | INFO | Phase 1 output: {"intent": "INSTRUCTIONAL", "domain": "Quality Control", "entities": ["HPLC", "High-Performance Liquid Chromatography", "System Suitability Testing", "System Suitability"], "claims": null, "temporal_context": null, "process_type": "Analytical Testing Procedure", "information_requested": "Step-by-step procedural guidance"}
+2025-12-23 00:41:01,815 | INFO | Bedrock call - Input: 4870, Output: 1025
+2025-12-23 00:41:01,816 | INFO | Executing Python code: 2603 chars
+2025-12-23 00:41:02,518 | INFO | Code executed successfully: 1381 chars output
+2025-12-23 00:41:02,518 | INFO | Tool result summarized: 1417 → 842
+2025-12-23 00:41:12,407 | INFO | Bedrock call - Input: 6062, Output: 440
+2025-12-23 00:41:12,408 | INFO | Phase 2 completed with 12397 tokens
+2025-12-23 00:41:12,408 | WARNING | Could not extract JSON from response
+2025-12-23 00:41:12,408 | WARNING | JSON extraction failed, attempting fallback SOP extraction
+2025-12-23 00:41:12,408 | INFO | Fallback: Found SOPs via regex: ['SOP-QC-005']
+2025-12-23 00:41:12,411 | INFO | Saved Phase 2 output to phase_outputs/phase2_output.json
+2025-12-23 00:41:12,412 | INFO | Phase 2 output: {"confirmed_sops": ["SOP-QC-005"], "versions": {"SOP-QC-005": "1.0"}, "mapping": {"HPLC, High-Performance Liquid Chromatography, System Suitability Testing, System Suitability": "SOP-QC-005"}}
+2025-12-23 00:41:12,412 | INFO | Waiting for user confirmation
+2025-12-23 00:41:12,412 | INFO | State: {"phase": "WAITING_FOR_CONFIRM", "intent": "INSTRUCTIONAL", "confirmed_sops": ["SOP-QC-005"], "original_query": "What are the steps for HPLC system suitability?"}
+2025-12-23 00:41:34,586 | INFO | Bedrock call - Input: 5106, Output: 194
+2025-12-23 00:41:34,586 | INFO | Executing command: ls -lh data/*.pdf 2>/dev/null || echo "No PDF files in cache"
+2025-12-23 00:41:34,612 | INFO | Command output length: 44
+2025-12-23 00:41:42,649 | INFO | Bedrock call - Input: 5328, Output: 745
+2025-12-23 00:41:42,649 | INFO | Executing command: cat > /tmp/fetch_sop.js << 'EOFSCRIPT'
+const { google } = require('googleapis');
+const fs = require('fs');
+
+async function fetchSOPs() {
+  try {
+    // Load OAuth credentials
+    const keysContent = fs.readFileSync('/config/gcp-oauth.keys.json', 'utf8');
+    const keys = JSON.parse(keysContent);
+    
+    // Load access tokens
+    const tokenContent = fs.readFileSync('/config/.gdrive-server-credentials.json', 'utf8');
+    const tokens = JSON.parse(tokenContent);
+    
+    // Create OAuth2 client
+    const oauth2Client = new google.auth.OAuth2(
+      keys.installed.client_id,
+      keys.installed.client_secret,
+      keys.installed.redirect_uris[0]
+    );
+    
+    oauth2Client.setCredentials({
+      access_token: tokens.access_token,
+      refresh_token: tokens.refresh_token
+    });
+    
+    const drive = google.drive({ version: 'v3', auth: oauth2Client });
+    
+    // Search for SOP-QC-005
+    const sopIds = ['SOP-QC-005'];
+    
+    for (const sopId of sopIds) {
+      console.log(`[SEARCHING]: ${sopId}`);
+      
+      const res = await drive.files.list({
+        q: `name contains '${sopId}' and trashed=false`,
+        fields: 'files(id, name, mimeType)',
+        spaces: 'drive'
+      });
+      
+      if (res.data.files.length === 0) {
+        console.log(`[NOT_FOUND]: ${sopId}`);
+        continue;
+      }
+      
+      const file = res.data.files[0];
+      console.log(`[FOUND]: ${file.name} (${file.mimeType})`);
+      
+      const destPath = `/data/${file.name}`;
+      const dest = fs.createWriteStream(destPath);
+      
+      // Download file
+      const fileRes = await drive.files.get(
+        { fileId: file.id, alt: 'media' },
+        { responseType: 'stream' }
+      );
+      
+      await new Promise((resolve, reject) => {
+        fileRes.data
+          .pipe(dest)
+          .on('finish', resolve)
+          .on('error', reject);
+      });
+      
+      console.log(`[FILE_SAVED]: ${destPath}`);
+    }
+    
+  } catch (error) {
+    console.error('[ERROR]:', error.message);
+    process.exit(1);
+  }
+}
+
+fetchSOPs();
+EOFSCRIPT
+echo "Script created. Executing in Docker..."
+2025-12-23 00:41:42,702 | INFO | Command output length: 61
+2025-12-23 00:41:45,591 | INFO | Bedrock call - Input: 6104, Output: 142
+2025-12-23 00:41:45,592 | INFO | Executing command: docker run --rm -v $(pwd)/config:/config -v $(pwd)/data:/data -v /tmp/fetch_sop.js:/tmp/fetch_sop.js node:18-alpine sh -c "cd /tmp && npm init -y > /dev/null 2>&1 && npm install googleapis > /dev/null 2>&1 && node fetch_sop.js"
+2025-12-23 00:41:59,553 | INFO | Command output length: 123
+2025-12-23 00:41:59,553 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:42:05,498 | INFO | Bedrock call - Input: 6096, Output: 429
+2025-12-23 00:42:05,499 | INFO | Executing Python code: 978 chars
+2025-12-23 00:42:16,475 | ERROR | Code execution failed: 
+[notice] A new release of pip is available: 25.1.1 -> 25.3
+[notice] To update, run: pip install --upgrade pip
+
+2025-12-23 00:42:16,475 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:42:18,933 | INFO | Bedrock call - Input: 5820, Output: 79
+2025-12-23 00:42:18,934 | INFO | Executing command: ls -la data/ 2>&1 || echo "Data directory not found"
+2025-12-23 00:42:18,963 | INFO | Command output length: 213
+2025-12-23 00:42:18,964 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:42:24,451 | INFO | Bedrock call - Input: 5820, Output: 412
+2025-12-23 00:42:24,451 | INFO | Executing Python code: 869 chars
+2025-12-23 00:42:25,661 | INFO | Code executed successfully: 15457 chars output
+2025-12-23 00:42:25,661 | INFO | Conversation pruned, first message preserved
+2025-12-23 00:42:44,525 | INFO | Bedrock call - Input: 9946, Output: 1258
+2025-12-23 00:42:44,526 | INFO | Phase 3 (SME) completed with 47479 tokens
+2025-12-23 00:42:44,526 | INFO | Phase 3 completed successfully

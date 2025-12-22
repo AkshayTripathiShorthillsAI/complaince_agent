@@ -610,53 +610,27 @@ Previous Analysis (Completed):
 - Confirmed SOPs: {target_sops_str}
 - User Confirmation: YES
 
-Your Task: Extract instructions from ALL confirmed SOPs ({target_sop_names}) using Google Drive and synthesize a comprehensive response.
+Your Task: Extract instructions from ALL confirmed SOPs and provide a comprehensive response.
 
-IMPORTANT: You do NOT have local PDF files. You must fetch the content dynamically.
+CONFIRMED_SOP_IDS: {target_sop_names}
+TARGET_ENTITIES: {phase1_output.get('entities')}
 
-STEP-BY-STEP WORKFLOW:
-
-STEP 1: Retrieve SOP Content
-Action: Write and execute a Node.js script in Docker to fetch ALL relevant SOPs ({target_sop_names}) from Google Drive.
-Reference: Use the "Ephemeral Retrieval" logic defined in the Subject Matter Expert SKILL.md.
-
-STEP 2: Extract content from downloaded files
-Action: Copy and execute the **Python Extraction Script** provided in **Step 2** of the Subject Matter Expert SKILL.md.
-IMPORTANT: Do NOT write your own script logic. Use the provided script exactly as it handles glob scanning and text printing.
-
-STEP 3: Extract the calibration procedure
-From the extracted text (output of Step 2):
-- The specific section on calibration
-- Step-by-step instructions
-- Safety warnings (if any)
-- Required materials/equipment
-
-STEP 4: Format the response
-Provide:
-1. Safety Warnings (if any)
-2. Required Materials
-3. Step-by-step procedure (numbered list)
-4. Citation: Reference to {target_sop_names} Section X
+IMPORTANT: You do NOT have local PDF files. You must fetch the content dynamically from Google Drive using the workflow defined in your skill.
 
 Reference (SME Skill):
 {sme_skill}
 
 Available Tools:
-- run_command: To execute docker commands
-- execute_python_code: To read/write scripts
+- run_command: To execute docker commands for Node.js scripts
+- execute_python_code: To write and execute Python scripts
 
 CRITICAL INSTRUCTION:
-After completing Steps 1-2 (retrieval and extraction), you MUST immediately proceed to Steps 3-4 and OUTPUT THE ANSWER to the user's query.
-Your final response MUST contain:
-- The actual procedure from the SOP (step-by-step instructions)
-- Safety warnings (if any)
-- Required materials
-- Citation
-
+Follow the workflow steps in your skill. After retrieval and extraction, you MUST provide the INSTRUCTIONAL RESPONSE.
+Your final response MUST contain: Source Reference, Critical Warnings, Procedure, and Citation.
 DO NOT output a "Ready State" or "System Status" message. DO NOT introduce yourself.
-The user asked: "{query}" - YOU MUST ANSWER THIS QUESTION using the extracted SOP content.
+The user asked: "{query}" - YOU MUST ANSWER THIS using the extracted SOP content.
 
-Begin by fetching the SOP from Google Drive.
+Begin by executing Step 1 (SOP Retrieval from Google Drive).
 """
 
         # Fresh messages
@@ -668,7 +642,7 @@ Begin by fetching the SOP from Google Drive.
         # Run phase
         response_text, tokens_used = self._bedrock_loop(
             messages,
-            max_iterations=12,
+            max_iterations=9,
             summarize_tools=False,  # Don't summarize - we need full SOP content!
             phase_name="Phase 3 (SME)"
         )
@@ -692,15 +666,10 @@ Begin by fetching the SOP from Google Drive.
     ) -> str:
         """Phase 3: Auditor with Google Drive SOP Retrieval"""
 
-        # Read auditor skill
+        # Read auditor skill (now contains its own retrieval workflow)
         auditor_skill_path = self.skills_dir / "compliance_auditor" / "SKILL.md"
         with open(auditor_skill_path, 'r') as f:
             auditor_skill = f.read()
-
-        # Read SME skill for retrieval instructions
-        sme_skill_path = self.skills_dir / "subject_matter_expert" / "SKILL.md"
-        with open(sme_skill_path, 'r') as f:
-            sme_skill = f.read()
 
         confirmed_sops = phase2_output.get('confirmed_sops', [])
         if not confirmed_sops:
@@ -724,53 +693,27 @@ Previous Analysis (Completed):
 - Confirmed SOPs: {target_sops_str}
 - User Confirmation: YES
 
-Your Task: Perform compliance audit by:
-1. First, retrieve the SOP content from Google Drive
-2. Then, analyze the user's claims against the SOP requirements
-3. Finally, provide a compliance verdict
+Your Task: Perform compliance audit following the workflow in the Auditor Skill below.
 
-IMPORTANT: You do NOT have local PDF files. You must fetch the content dynamically from Google Drive.
+CONFIRMED_SOP_IDS: {target_sop_names}
+DECOMPOSED_CLAIMS: {phase1_output.get('claims')}
 
-STEP-BY-STEP WORKFLOW:
-
-STEP 1: Retrieve SOP Content
-Action: Write and execute a Node.js script in Docker to fetch ALL relevant SOPs ({target_sop_names}) from Google Drive.
-Reference: Use the "Ephemeral Retrieval" logic defined in the SME SKILL.md below.
-
-STEP 2: Extract content from downloaded files
-Action: Copy and execute the **Python Extraction Script** provided in **Step 2** of the SME SKILL.md.
-IMPORTANT: Do NOT write your own script logic. Use the provided script exactly.
-
-STEP 3: Perform Compliance Analysis
-From the extracted SOP text:
-- Identify the specific requirements related to the user's claims
-- Compare user's actions against SOP requirements
-- Identify any gaps or violations
-
-STEP 4: Format the Compliance Verdict
-Provide:
-1. **VERDICT**: COMPLIANT / NON-COMPLIANT / PARTIALLY COMPLIANT
-2. **Gap Analysis**: What requirements were violated
-3. **SOP Citation**: Reference to {target_sop_names} Section X
-4. **Recommendations**: Corrective actions if non-compliant
+IMPORTANT: You do NOT have local PDF files. You must fetch the content dynamically from Google Drive using the workflow defined in the skill.
 
 Reference (Auditor Skill):
-{auditor_skill[:3000]}
-
-Reference (SME Skill for Retrieval):
-{sme_skill}
+{auditor_skill}
 
 Available Tools:
-- run_command: To execute docker commands
-- execute_python_code: To read/write scripts
+- run_command: To execute docker commands for Node.js scripts
+- execute_python_code: To write and execute Python scripts
 
 CRITICAL INSTRUCTION:
-After completing Steps 1-2 (retrieval and extraction), you MUST immediately proceed to Steps 3-4 and OUTPUT THE AUDIT VERDICT.
-Your final response MUST contain the compliance verdict and gap analysis.
+Follow the workflow steps in order. After retrieval and extraction, you MUST provide the COMPLIANCE AUDIT REPORT with verdict.
+Your final response MUST contain: VERDICT, Gap Analysis, Citations, and Remediation.
 DO NOT output a "Ready State" or "System Status" message. DO NOT introduce yourself.
 The user asked: "{query}" - YOU MUST AUDIT THIS against the SOP requirements.
 
-Begin by fetching the SOPs from Google Drive.
+Begin by executing Step 1 (SOP Retrieval from Google Drive).
 """
 
         messages = [{"role": "user", "content": context}]
@@ -780,7 +723,7 @@ Begin by fetching the SOPs from Google Drive.
 
         response_text, tokens_used = self._bedrock_loop(
             messages,
-            max_iterations=12,
+            max_iterations=9,
             summarize_tools=False,  # Don't summarize - we need full SOP content for audit!
             phase_name="Phase 3 (Auditor)"
         )
