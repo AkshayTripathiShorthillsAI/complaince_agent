@@ -106,9 +106,9 @@ Please Confirm: Does this mapping cover the intended scope of your scenario? Rep
 ## Tools and Commands
 
 **SOP Library Access:**
-- Read `sop_library.csv` to search for SOPs by Domain, SOP Number, or Description
-- Use `read_file` tool to access the CSV file
-- Use `execute_python_code` tool to parse CSV and filter SOPs
+- Read `sop_library.csv` which has columns: `"Domain", "Section / Sub-Domain", "SOP Number", "Version", "SOP Description / Scope"`
+- **DO NOT** use `read_file` to read the CSV content into the chat (it consumes too many tokens).
+- **ALWAYS** use `execute_python_code` to read the file directly from disk using `pd.read_csv('sop_library.csv')`.
 
 **SOP File Access:**
 - SOP PDFs are located in: `13. List of all the SOPs/Version 1/` and `Version 2/`
@@ -129,9 +129,14 @@ qc_sops = sop_df[sop_df['Domain'] == 'Quality Control']
 keyword = "balance calibration"
 matching = sop_df[sop_df['SOP Description / Scope'].str.contains(keyword, case=False, na=False)]
 
-# Check version history for a specific SOP
+# Check version history for a specific SOP (Safely)
 sop_id = "SOP-QC-008"
-versions = sop_df[sop_df['SOP Number'] == sop_id].sort_values('Version')
+relevant_sops = sop_df[sop_df['SOP Number'] == sop_id]
+if not relevant_sops.empty:
+    latest_version = relevant_sops.sort_values('Version', ascending=False).iloc[0]
+    print(f"Latest version: {latest_version['Version']}")
+else:
+    print(f"SOP {sop_id} not found in index.")
 ```
 
 ## Dependencies
