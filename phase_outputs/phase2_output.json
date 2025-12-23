@@ -1,11 +1,18 @@
 {
   "confirmed_sops": [
-    "SOP-QC-005"
+    "SOP-WH-002",
+    "SOP-WH-003",
+    "SOP-WH-004"
   ],
   "versions": {
-    "SOP-QC-005": "1.0"
+    "SOP-WH-002": "1.0",
+    "SOP-WH-003": "1.0",
+    "SOP-WH-004": "1.0"
   },
   "mapping": {
-    "HPLC, High-Performance Liquid Chromatography, System Suitability Testing, System Suitability": "SOP-QC-005"
+    "expired materials": "SOP-WH-004",
+    "approved warehouse": "SOP-WH-003",
+    "storage": "SOP-WH-002",
+    "material status": "SOP-WH-002"
   }
 }

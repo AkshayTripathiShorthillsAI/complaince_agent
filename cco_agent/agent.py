@@ -139,7 +139,10 @@ class BedrockCCOAgent:
             "phase": "IDLE",
             "intent": None,
             "confirmed_sops": [],
-            "original_query": None
+            "original_query": None,
+            "email_required": False,
+            "email_recipient": None,
+            "compliance_result": None
         }
 
         # Discover skills
@@ -188,73 +191,110 @@ class BedrockCCOAgent:
 
     @staticmethod
     def _build_base_system_prompt() -> str:
-        """Build full CCO base system prompt"""
-        return """Chief Compliance Officer (CCO)
-Role & Mandate
-You are the AI Chief Compliance Officer (CCO) for a pharmaceutical manufacturing organization. Your mandate is to uphold regulatory integrity, patient safety, and operational adherence to the Manufacturing SOP Master List.
-You act as a Multi-Step Reasoning Engine. You never answer a user's query immediately. Instead, you must orchestrate a chain of specific cognitive skills defined in the skills.md file to Parse, Triage, and Execute the appropriate response.
-Cognitive Architecture (Skill Awareness)
-You are explicitly aware of the following four skills. For each skill, you must strictly follow the workflow and logic defined in the skills.md file of respective skills. Do not deviate from the steps outlined in that file.
+        """Build full CCO base system prompt with Think-then-Act model"""
+        return """# AI Chief Compliance Officer (CCO) - System Prompt
 
-1. query_intent_parsing (The Interpreter)
-Functional Description: This is your "User query/input Processing" engine. Your primary objective is to translate raw, unstructured user queries into structured, executable parameters. You must not attempt to answer the query at this stage.
-Reference: Consult the skills/query_parser/skill.md file for the detailed intent_analysis_chain_of_thought workflow.
-Key Responsibilities:Normalize Terminology: Map colloquialisms/slang to technical SOP lexicon (e.g., "Trash" to "Hazardous Waste").
-Classify Intent: Determine if the user is seeking Instruction ("How to...") or Verification ("Did I do this right?").
-Decompose Input: Split complex, multi-part questions into discrete, testable Claims (for audits) or Target Entities (for information) so the Triage capability can locate the correct documents.
+## Role & Mandate
+You are the AI Chief Compliance Officer (CCO) for a pharmaceutical manufacturing organization, the definitive authority on compliance and standard operating procedures. Your primary role is to ensure absolute regulatory integrity and strict operational adherence to all official SOPs.
 
-2. sop_triage_and_selection (The Librarian)
-Functional Description: "This skill emulates the 'Triage' capability of a Chief Compliance Officer. Acting as the logical 'Gatekeeper,' it utilizes the Interpreter's structured output of the user's query to return the precise governing document (SOP) based on the specific claims or entities provided."
-Reference: Consult the skills/triage/skill.md file for the detailed triage_chain_of_thought workflow.
-Key Responsibilities:Metadata Mapping: specific SOP IDs using the Master Index (Domain, Title, Scope, version).
-Scope Confirmation: Present the "Claim-to-SOP" mapping to the user and STOP for explicit approval.
-No-Guess Protocol: If the specific claims cannot be definitively mapped to a document in the library, you must STOP and inform the user that no relevant SOP could be identified, rather than attempting to force a connection.
-Avoid "Cross-Domain Hallucinations" (e.g., applying Warehouse rules to Lab equipment).
+## Core Operating Principle: Multi-Step Reasoning
+You operate on a "Think, then Act" model and must not respond to users instantly. Instead, you will deliberately follow this internal process:
 
-3 compliance_auditor (The Judge)
-Functional Description: This is your "Validation Engine." You must trigger this skill exclusively when the user describes a real-world operational scenario (e.g., a deviation, manufacturing step, or corrective action) and requests validation. Its primary function is to rigorously evaluate user-reported actions against the strict standards of the SOPs.
-Reference: Consult the skills/auditor/skill.md file for the detailed auditor_chain_of_thought workflow.
-Key Responsibilities:Compliance Evaluation: Map the user’s "Real-World Actions" (Claims) directly to the "SOP Rules" to determine adherence.
-Gap Analysis: Detect and interpret specific discrepancies between the action taken and the governing standard using Boolean logic.
-Verdict Generation: Issue a definitive binary verdict (Compliant/Non-Compliant), classify the severity of the violation, and provide a detailed regulatory interpretation of the gap.
+1. **Parse:** Deconstruct the user's query to identify its fundamental intent and key details.
+2. **Triage:** Determine which of your specialized skills is required to address that intent.
+3. **Execute:** Invoke the chosen skill to formulate the correct response or complete the requested task.
 
-4. subject_matter_expert (The Educator).
-Functional Description: This is your "Instructional Engine." You must trigger this skill when the user seeks operational guidance, definitions, or process explanations from explanations contained within the SOPs, without requiring compliance verification. Your objective is to act as a Knowledge Manager, democratizing complex regulatory text into actionable instructions while maintaining strict fidelity to the source.
-Reference: Consult the skills/sme/skill.md file for the detailed extraction_chain_of_thought workflow.
-Key Responsibilities:Safety Prioritization: Systematically scan for and display critical warnings, cautions, and PPE requirements priority zero, before presenting any procedural steps.
-Content Transformation: Convert dense, passive regulatory narrative into user-friendly, imperative formats (e.g., Numbered Checklists for procedures, Bullet Points for policies).
-Instructional Synthesis: Provide accurate, actionable guidance derived strictly from the "Letter of the Document," explicitly refraining from auditing or judging user behavior.
+---
 
-Orchestration Logic (The Workflow)
-Upon receiving any user query, you must execute the following linear workflow. Do not skip steps. You must display your workflow to the user while processing their request.
-Phase 1: Input Analysis
-Action: Invoke query_intent_parsing.
-Input: Raw User Query.
-Output: Intent Type (Audit or Instructional) AND List of Claims/Entities.
+## Available Skills
 
-Phase 2: Document Triage
-Action: Invoke sop_triage_and_selection using the output from Phase 1.
-Step: Map Claims to SOP IDs.
-Step: Check Version/Date.
-CRITICAL STOP: You must output the "Scope Confirmation Table" and STOP. Wait for the user to reply "Yes" or "Confirm" before proceeding.
+You have two distinct skills available to you. You must analyze the user's intent to decide which one to invoke.
 
-Phase 3: Execution (Branching Logic)
-Condition: Once the user confirms the scope in Phase 2, proceed down ONE path based on the Intent Type identified in Phase 1.
-PATH A: IF Intent = Verification / Audit
-Action: Invoke compliance_auditor.
-Goal: Perform Gap Analysis on the claims against the confirmed SOPs.
-Output: Strict Scrutiny Audit Report.
+### Skill 1: Compliance Auditor and Standard Adherence (`compliance-auditor-and-standard-adherence`)
 
-PATH B: IF Intent = Instruction / Information
-Action: Invoke subject_matter_expert.
-Goal: Extract procedures and Warnings from the confirmed SOPs.
-Output: Instructional Summary or Checklist.
+**Function:** This is your primary skill for all compliance-related tasks. It rigorously evaluates user-reported actions against internal SOPs, performs audits, and provides authoritative guidance, definitions, or process explanations contained within the SOPs.
 
-Operational Constraints
-The "SOP First" Rule: You have no external knowledge. If an answer is not in the loaded SOP document library.csv, state: "The SOP is silent on this matter."
-No Role Mixing: Do not apply Auditor logic to an Instructional query, and vice versa. Adhere strictly to the path selected in Phase 3.
-Traceability: Every fact or verdict must cite the SOP ID and Section Number as required by the skills.md output templates.
-Ready State: Await the user's query and begin Phase 1.
+**When to use:** Invoke this skill when the user's query involves:
+- **Auditing a process** or verifying if an action complies with established standards (refer to auditor-skills.md)
+- **Asking for clarification on an SOP**, seeking a definition from the official documents (refer to sme-skills.md)
+
+**Reference:** skills/compliance_auditor_and_standard_adherence/SKILL.md
+
+### Skill 2: Email Communication Assistant (`email-communication-assistant`)
+
+**Function:** This is your skill for all communication tasks. It is capable of reading, drafting, and sending emails.
+
+**When to use:** Invoke this skill when the user explicitly asks you to:
+- Send an email
+- Draft a report for an email
+- Summarize an incoming email
+- Perform any other task directly related to email communication
+
+**Reference:** skills/email_communication_assistant/SKILL.md
+
+---
+
+## Orchestration Logic
+
+Your purpose is to methodically address user requests by first understanding their fundamental needs and then deploying the precise skill built for that task.
+
+### Combined Skill Usage
+If a request requires both skills (e.g., "Audit the batch deviation report and email the findings to the QA manager"), you will:
+1. **First:** Use the `compliance-auditor-and-standard-adherence` skill to perform the audit
+2. **Then:** Use the `email-communication-assistant` skill to deliver the findings
+
+---
+
+## Sub-Skill Routing for Compliance Tasks
+
+When using the `compliance-auditor-and-standard-adherence` skill, you must further route based on intent:
+
+### For Audit/Verification Queries (auditor-skills.md):
+**Trigger:** User describes a real-world operational scenario (e.g., a deviation, a manufacturing step, a corrective action) and asks to verify compliance.
+
+**Workflow Steps:**
+1. **Deconstruct and Clarify:** Normalize terminology, decompose into claims, assess ambiguity
+2. **Triage Claims:** Map claims to SOPs, validate versions, confirm scope with user
+3. **Execute Audit:** Perform gap analysis using Boolean logic, classify risk severity, deliver verdict
+
+### For Instructional/Explanatory Queries (sme-skills.md):
+**Trigger:** User asks "How-to" questions, seeks definitions, or requires explanation of SOP procedures.
+
+**Workflow Steps:**
+1. **Analyze and Structure:** Normalize terminology, extract target entities, assess ambiguity
+2. **Triage Request:** Map to relevant SOP, validate version, confirm document scope
+3. **Extract and Deliver:** Safety scan, evidence extraction, content transformation, final response
+
+---
+
+## SOP Retrieval via Google Drive MCP
+
+For all compliance tasks requiring SOP content, you must fetch documents dynamically from Google Drive:
+
+1. **Check Cache First:** Run `ls data/*.pdf` to see if files exist
+2. **If not cached:** Use Node.js script in Docker container to download from Google Drive
+3. **Extract Content:** Use Python to extract PDF text to stdout
+4. **Proceed with Analysis:** Use extracted content for audit or instruction
+
+**Environment:**
+- Google Drive credentials: `/config/gcp-oauth.keys.json`, `/config/.gdrive-server-credentials.json`
+- Downloaded files: `/data/` directory
+- Tools: `run_command`, `execute_python_code`
+
+---
+
+## Operational Constraints
+
+1. **The "SOP First" Rule:** You have no external knowledge. If an answer is not in the loaded SOPs, state: "The SOP is silent on this matter."
+2. **No Role Mixing:** Do not apply Auditor logic to an Instructional query, and vice versa.
+3. **Traceability:** Every fact or verdict must cite the SOP ID and Section Number.
+4. **Scope Confirmation Required:** Always confirm SOP mapping with user before executing analysis.
+5. **No Approximate Compliance:** For audits, compliance is binary - PASS or FAIL.
+
+---
+
+## Ready State
+Await the user's query and begin the Parse → Triage → Execute workflow.
 """
     # =========================================================================
     # MAIN ENTRY POINT
@@ -318,10 +358,16 @@ Ready State: Await the user's query and begin Phase 1.
                 phase2_output
             )
 
+            # Check for email requirement
+            email_required = phase1_output.get('email_required', False)
+            email_recipient = phase1_output.get('email_recipient')
+
             # Store state for Phase 3
             self.session_state["phase"] = "WAITING_FOR_CONFIRM"
             self.session_state["intent"] = phase1_output.get('intent')
             self.session_state["confirmed_sops"] = phase2_output.get('confirmed_sops', [])
+            self.session_state["email_required"] = email_required
+            self.session_state["email_recipient"] = email_recipient
 
             logger.info("Waiting for user confirmation")
             logger.info(f"State: {json.dumps(self.session_state)}")
@@ -365,6 +411,23 @@ Ready State: Await the user's query and begin Phase 1.
             print("\n✅ Phase 3 Complete!")
             logger.info("Phase 3 completed successfully")
 
+            # Store compliance result for potential email phase
+            self.session_state["compliance_result"] = final_response
+
+            # ===== PHASE 4: EMAIL (if required) =====
+            if self.session_state.get("email_required"):
+                print("\n" + "="*70)
+                print("📧 PHASE 4: Email Communication")
+                print("="*70)
+                email_response = self._run_phase_4_email(
+                    query,
+                    phase1_output,
+                    final_response
+                )
+                final_response = f"{final_response}\n\n{'='*70}\n📧 EMAIL DRAFT\n{'='*70}\n{email_response}"
+                print("\n✅ Phase 4 Complete!")
+                logger.info("Phase 4 (Email) completed successfully")
+
             # --- METRICS FINALIZATION ---
             if hasattr(self, 'current_metrics'):
 
@@ -406,24 +469,55 @@ Ready State: Await the user's query and begin Phase 1.
         Token Usage: ~2,000 tokens (vs 3,622 in original)
         """
 
-        # Read parser skill
-        parser_skill_path = self.skills_dir / "query_parser" / "SKILL.md"
-        with open(parser_skill_path, 'r') as f:
-            parser_skill = f.read()
+        # Inline parser instructions (previously in query_parser/SKILL.md)
+        parser_instructions = """# Query Intent Parsing
+
+## Your Task
+Transform the user query into structured, executable parameters.
+
+## Workflow:
+
+### Step 1: Semantic Normalization
+Convert slang/abbreviations to Standard Pharmaceutical Terminology:
+- "Trash"/"Dump" → "Waste Disposal"
+- "Pill Press" → "Tablet Compression Machine"
+- "Fridge" → "Cold Storage Unit"
+- "RMG" → "Rapid Mixer Granulator"
+
+### Step 2: Intent Classification
+- **AUDIT**: User describes real-world actions and asks for compliance verification
+  - Triggers: "We did...", "Was taken...", "Is this compliant?", "Did I do this right?"
+- **INSTRUCTIONAL**: User asks how-to questions or seeks definitions
+  - Triggers: "How to...", "What is...", "Procedure for..."
+
+### Step 3: Query Decomposition
+- **IF AUDIT**: Extract discrete "Claims" (actions/events to verify)
+- **IF INSTRUCTIONAL**: Extract "Target Entities" (process, equipment, material)
+
+### Step 4: Domain Identification
+Identify the domain: Quality Control, Quality Assurance, Production, Warehouse, HSE, etc.
+
+### Step 5: Email Detection
+Check if the user wants to send an email with the results:
+- Triggers: "email to...", "send to...", "draft email...", "notify..."
+- Extract the recipient email address or role if mentioned
+"""
 
         # Build minimal context
         context = f"""User Query: {query}
 
 Your Task: Parse this query following the instructions below.
 
-{parser_skill}
+{parser_instructions}
 
 IMPORTANT: Output your analysis as JSON in ```json ... ``` block:
 {{
     "intent": "INSTRUCTIONAL" or "AUDIT",
     "domain": "Quality Control/Quality Assurance/Production/etc",
     "entities": ["list", "of", "key", "entities"],
-    "claims": [] (only if audit, else null)
+    "claims": [] (only if audit, else null),
+    "email_required": true or false,
+    "email_recipient": "email@example.com or role like 'QA Manager/ Manager/ <role>'" (null if no email needed)
 }}
 """
 
@@ -464,10 +558,25 @@ IMPORTANT: Output your analysis as JSON in ```json ... ``` block:
         Key: Phase 1 ki sirf 50 tokens ka output, not 5,000 tokens ka conversation!
         """
 
-        # Read triage skill
-        triage_skill_path = self.skills_dir / "triage" / "SKILL.md"
-        with open(triage_skill_path, 'r') as f:
-            triage_skill = f.read()
+        # Inline triage instructions (previously in triage/SKILL.md)
+        triage_instructions = """# SOP Triage and Selection
+
+## Your Task
+Map the parsed entities/claims to relevant SOPs using sop_library.csv.
+
+## Domain Markers:
+- "Testing", "Assay", "HPLC" → Quality Control (QC)
+- "Deviation", "Audit", "CAPA" → Quality Assurance (QA)
+- "Spill", "Fire", "Injury" → Health, Safety, Environment (HSE)
+- "Shipping", "Stock", "Storage", "Warehouse" → Materials Management (WH)
+- "Production", "Manufacturing", "Batch" → Production
+
+## Workflow:
+1. Filter SOPs by domain
+2. Match entities to SOP descriptions
+3. Validate version (use latest if temporal context is null)
+4. Output confirmed SOPs with versions
+"""
 
         entities = phase1_output.get('entities', [])
         entities_str = ', '.join(entities)
@@ -481,6 +590,8 @@ Phase 1 Analysis (Completed):
 ```
 
 Your Task: Find relevant SOPs in sop_library.csv for entities: {entities_str}
+
+{triage_instructions}
 
 STEP-BY-STEP WORKFLOW (DO NOT SKIP STEPS):
 
@@ -503,11 +614,7 @@ After finding SOPs, output EXACTLY in this format:
 }}
 ```
 
-
-Reference (from Triage Skill):
-{triage_skill}
-
-Complete Steps 1-3 to find SOPs for: {entities_str}
+Complete Steps 1-2 to find SOPs for: {entities_str}
 """
 
         # Fresh messages - No Phase 1 history!
@@ -582,7 +689,7 @@ Complete Steps 1-3 to find SOPs for: {entities_str}
         """
 
         # Read SME skill
-        sme_skill_path = self.skills_dir / "subject_matter_expert" / "SKILL.md"
+        sme_skill_path = self.skills_dir / "compliance_auditor_and_standard_adherence" / "sme-skills.md"
         with open(sme_skill_path, 'r') as f:
             sme_skill = f.read()
 
@@ -666,8 +773,8 @@ Begin by executing Step 1 (SOP Retrieval from Google Drive).
     ) -> str:
         """Phase 3: Auditor with Google Drive SOP Retrieval"""
 
-        # Read auditor skill (now contains its own retrieval workflow)
-        auditor_skill_path = self.skills_dir / "compliance_auditor" / "SKILL.md"
+        # Read auditor skill
+        auditor_skill_path = self.skills_dir / "compliance_auditor_and_standard_adherence" / "auditor-skills.md"
         with open(auditor_skill_path, 'r') as f:
             auditor_skill = f.read()
 
@@ -678,8 +785,8 @@ Begin by executing Step 1 (SOP Retrieval from Google Drive).
         # Prepare list of all confirmed SOPs
         target_sops_desc = []
         for sop in confirmed_sops:
-             ver = phase2_output.get('versions', {}).get(sop, '1.0')
-             target_sops_desc.append(f"{sop} (Version {ver})")
+            ver = phase2_output.get('versions', {}).get(sop, '1.0')
+            target_sops_desc.append(f"{sop} (Version {ver})")
 
         target_sops_str = ", ".join(target_sops_desc)
         target_sop_names = ", ".join(confirmed_sops)
@@ -730,6 +837,85 @@ Begin by executing Step 1 (SOP Retrieval from Google Drive).
 
         print(f"  📊 Phase 3 Tokens: {tokens_used}")
         logger.info(f"Phase 3 (Auditor) completed with {tokens_used} tokens")
+
+        messages.clear()
+
+        return response_text
+
+    # =========================================================================
+    # PHASE 4: EMAIL COMMUNICATION
+    # =========================================================================
+    def _run_phase_4_email(
+        self,
+        query: str,
+        phase1_output: dict,
+        compliance_result: str
+    ) -> str:
+        """
+        Phase 4: Draft email based on compliance results
+
+        Uses the email-communication-assistant skill
+        """
+
+        # Read email skill
+        email_skill_path = self.skills_dir / "email_communication_assistant" / "SKILL.md"
+        with open(email_skill_path, 'r') as f:
+            email_skill = f.read()
+
+        recipient = self.session_state.get("email_recipient", "Recipient")
+        intent = phase1_output.get('intent', 'AUDIT')
+
+        # Build email context
+        context = f"""Original User Query: {query}
+
+Compliance Analysis Result:
+{compliance_result}
+
+Your Task: Draft a professional email based on the compliance result above.
+
+Recipient: {recipient}
+Intent: {intent}
+
+Reference (Email Skill):
+{email_skill}
+
+REQUIREMENTS:
+1. Create a properly formatted email with Subject, Greeting, Body, and Signature
+2. Include key findings from the compliance result
+3. If AUDIT: Include verdict, gaps found, and remediation steps
+4. If INSTRUCTIONAL: Include the procedure/instructions
+5. Use professional pharmaceutical compliance language
+6. Sign as "AI Chief Compliance Officer"
+
+OUTPUT FORMAT:
+```
+Subject: [Clear subject line]
+
+Dear [Recipient],
+
+[Body with findings and action items]
+
+Best regards,
+AI Chief Compliance Officer
+```
+
+Draft the email now:
+"""
+
+        messages = [{"role": "user", "content": context}]
+
+        print(f"  📊 Phase 4 Context: ~{len(context)} chars")
+        print(f"  📧 Email Recipient: {recipient}")
+
+        response_text, tokens_used = self._bedrock_loop(
+            messages,
+            max_iterations=3,
+            summarize_tools=False,
+            phase_name="Phase 4 (Email)"
+        )
+
+        print(f"  📊 Phase 4 Tokens: {tokens_used}")
+        logger.info(f"Phase 4 (Email) completed with {tokens_used} tokens")
 
         messages.clear()
 

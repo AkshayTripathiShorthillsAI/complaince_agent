@@ -1,14 +1,17 @@
 {
-  "intent": "INSTRUCTIONAL",
-  "domain": "Quality Control",
+  "intent": "AUDIT",
+  "domain": "Warehouse/Quality Assurance",
   "entities": [
-    "HPLC",
-    "High-Performance Liquid Chromatography",
-    "System Suitability Testing",
-    "System Suitability"
+    "expired materials",
+    "approved warehouse",
+    "storage",
+    "material status"
   ],
-  "claims": null,
-  "temporal_context": null,
-  "process_type": "Analytical Testing Procedure",
-  "information_requested": "Step-by-step procedural guidance"
+  "claims": [
+    "Expired materials were stored in a warehouse",
+    "The warehouse used was an approved/qualified warehouse",
+    "Storage of expired materials in approved warehouse is compliant"
+  ],
+  "email_required": true,
+  "email_recipient": "ai.hack.agent@gmail.com (QA Manager)"
 }

@@ -1,28 +1,32 @@
 # Pharmaceutical Compliance Agent (CCO)
 
-AI Chief Compliance Officer agent using AWS Bedrock (Claude) with 4 specialized skills.
+AI Chief Compliance Officer agent using AWS Bedrock (Claude) with specialized skills and Google Drive MCP integration.
 
 ## 🎯 What This Agent Does
 
 This agent helps with pharmaceutical SOP (Standard Operating Procedure) compliance:
+
 - **Answers questions** about procedures ("How do I calibrate the balance?")
 - **Verifies compliance** ("We logged temps every 3 hours. Is that compliant?")
-- **Autonomously decides** which skills to use based on your query
+- **Drafts and sends emails** with audit findings or compliance reports
+- **Autonomously decides** which skills to use based on your query (Parse → Triage → Execute)
 
 ## 🏗️ Architecture
 
 ```
 User Query
     ↓
-CCO Agent (Brain)
+CCO Agent (Think → Act Model)
     ↓
-4 Skills (Tools):
-    1. Query Parser → Understands your question
-    2. Triage → Finds relevant SOPs (uses local CSV + code execution)
-    3. Auditor → Checks compliance
-    4. SME → Provides instructions
+Parse → Triage → Execute
     ↓
-SOP Library (Knowledge Base)
+2 Main Skills:
+    1. Compliance Auditor & Standard Adherence
+       ├── auditor-skills.md (Gap Analysis)
+       └── sme-skills.md (Instructional)
+    2. Email Communication Assistant
+    ↓
+Google Drive MCP (SOP Retrieval)
     ↓
 Answer
 ```
@@ -30,6 +34,7 @@ Answer
 ## 🚀 Quick Start
 
 ### 1. Install Dependencies
+
 ```bash
 pip install -r requirements.txt
 ```
@@ -37,6 +42,7 @@ pip install -r requirements.txt
 ### 2. Configure AWS Credentials
 
 Create a `.env` file:
+
 ```bash
 # AWS Bedrock Configuration
 AWS_ACCESS_KEY_ID=your_access_key
@@ -47,22 +53,32 @@ AWS_REGION=us-east-1
 BEDROCK_MODEL_ID=arn:aws:bedrock:us-east-1:805540377185:inference-profile/us.anthropic.claude-sonnet-4-5-20250929-v1:0
 
 # SOP Library (Local files)
-# Ensure sop_library.csv and SOP PDFs are in place
+# Ensure sop_library.csv exists for metadata
 ```
 
-### 3. Run the Agent
+### 3. Configure Google Drive MCP
+
+Place OAuth credentials in `config/` directory:
+
+- `gcp-oauth.keys.json` - Client ID and Secret
+- `.gdrive-server-credentials.json` - Access/Refresh tokens
+
+### 4. Run the Agent
 
 **Interactive Mode:**
+
 ```bash
 python main.py --interactive
 ```
 
 **Single Query:**
+
 ```bash
 python main.py "How do I calibrate the analytical balance?"
 ```
 
 **Examples:**
+
 ```bash
 python main.py
 ```
@@ -70,62 +86,91 @@ python main.py
 ## 📁 Project Structure
 
 ```
-final_project/
+complaince_agent/
 ├── main.py                 # Entry point - START HERE
 ├── cco_agent/
 │   ├── agent.py           # Main agent (uses AWS Bedrock)
 │   └── __init__.py
-├── skills/                 # 4 Skills (Anthropic Skills pattern)
-│   ├── query_parser/SKILL.md
-│   ├── triage/SKILL.md    # Can use code execution
-│   ├── auditor/SKILL.md
-│   └── sme/SKILL.md
+├── skills/                 # Skills (Think-then-Act Pattern)
+│   ├── compliance_auditor_and_standard_adherence/
+│   │   ├── SKILL.md       # Main compliance skill
+│   │   ├── auditor-skills.md  # Gap analysis workflow
+│   │   └── sme-skills.md      # Instructional workflow
+│   └── email_communication_assistant/
+│       └── SKILL.md       # Email drafting/sending
+├── config/                 # Google Drive OAuth credentials
+├── data/                   # Downloaded SOP files
+├── sop_library.csv        # SOP metadata index
 ├── requirements.txt
-└── README.md             # This file
+└── README.md              # This file
 ```
 
-## 🎓 The 4 Skills
+## 🎓 The 2 Main Skills
 
-### 1. Query Parser
-- Normalizes terminology ("temps" → "temperatures")
-- Classifies intent (INSTRUCTIONAL vs AUDIT)
-- Extracts entities/claims
+### 1. Compliance Auditor and Standard Adherence
 
-### 2. Triage (The Librarian)
-- Maps queries to relevant SOPs using `sop_library.csv`
-- **Can write Python code** to process SOP data
-- Searches local SOP PDF files in `13. List of all the SOPs/`
-- Validates domain scope
+**Primary skill for all compliance tasks.** Routes to sub-skills:
 
-### 3. Compliance Auditor
-- Evaluates actions against SOP requirements
-- Performs gap analysis
-- Provides compliance verdicts
+#### Sub-Skill A: Auditor Skills (auditor-skills.md)
 
-### 4. Subject Matter Expert
-- Extracts instructional content from SOPs
-- Provides step-by-step procedures
-- Prioritizes safety warnings
+- **When:** User describes a real-world scenario and asks to verify compliance
+- **Workflow:**
+  1. Deconstruct and Clarify (normalize terminology, decompose into claims)
+  2. Triage Claims (map to SOPs, version validation, scope confirmation)
+  3. Execute Audit (gap analysis, risk classification, verdict)
+
+#### Sub-Skill B: SME Skills (sme-skills.md)
+
+- **When:** User asks "How-to" questions, seeks definitions, or procedures
+- **Workflow:**
+  1. Analyze and Structure (normalize, extract entities)
+  2. Triage Request (map to SOP, confirm document scope)
+  3. Extract and Deliver (safety scan, content transformation)
+
+### 2. Email Communication Assistant
+
+**For all communication tasks:**
+
+- Draft compliance emails
+- Summarize incoming emails
+- Send audit findings to recipients
+- Compose deviation reports
 
 ## 🔧 Special Features
 
-### Local SOP Library (SOP Storage)
-**All SOPs are stored locally** - CSV index + PDF files!
+### Google Drive MCP Integration (SOP Retrieval)
+
+**SOPs are fetched dynamically from Google Drive** using MCP tools:
+
+- **Credentials:** OAuth2 authentication stored in `config/` directory
+- **Caching:** Downloaded files stored in `data/` directory
+- **Docker Execution:** Node.js scripts run in Docker containers for isolation
+
+**Retrieval Process:**
+
+1. Check cache first (`ls data/*.pdf`)
+2. If not cached, use Node.js + googleapis to download from Google Drive
+3. Extract PDF text using Python (PyMuPDF/fitz)
+4. Proceed with analysis using extracted content
+
+### SOP Library Metadata
 
 - **Master Index:** `sop_library.csv` - Contains Domain, SOP Number, Version, Description
-- **SOP PDFs:** `13. List of all the SOPs/Version [1|2]/[SOP-Number].pdf`
-- Browse SOPs by domain
-- Search by keywords in CSV
-- Read SOP PDF files directly
+- Search by keywords
+- Filter by domain
+- Version validation
 
-### Code Execution (Triage Skill)
-The Triage skill can write and execute Python code on the fly to:
+### Code Execution
+
+The agent can write and execute Python code on the fly to:
+
 - Parse `sop_library.csv` using pandas
 - Filter SOPs by domain, keywords, or version
 - Process SOP metadata
 - Perform advanced searches and transformations
 
 **Example:** Claude writes code like this automatically:
+
 ```python
 import pandas as pd
 
@@ -143,24 +188,29 @@ matching = sop_df[sop_df['SOP Description / Scope'].str.contains(keyword, case=F
 ## 📝 Example Queries
 
 **Instructional:**
+
 - "How do I calibrate the analytical balance?"
 - "What are the requirements for batch release?"
 
 **Audit:**
+
 - "We logged temperatures every 3 hours instead of every 2. Is that compliant?"
 - "I calibrated the balance after use. Was that correct?"
 
 ## 🐛 Troubleshooting
 
 **"AWS credentials not found"**
+
 - Set `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` in `.env`
 - OR use `AWS_PROFILE=your_profile`
 
 **"Model ID not found"**
+
 - Verify your `BEDROCK_MODEL_ID` is correct
 - Check inference profile exists in your AWS account
 
 **"SOP library not found"**
+
 - Ensure `sop_library.csv` exists in project root
 - Ensure `13. List of all the SOPs/` directory exists with PDF files
 - Check file paths in error messages
@@ -190,6 +240,7 @@ matching = sop_df[sop_df['SOP Description / Scope'].str.contains(keyword, case=F
 ## 📝 Logging
 
 All agent activity is logged to `logs/agent.log`:
+
 - Step-by-step processing
 - Token usage (input/output per iteration)
 - Tool calls and results
