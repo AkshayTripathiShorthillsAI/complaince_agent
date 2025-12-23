@@ -1,0 +1,9 @@
+
+# Google OAuth credentials - DO NOT COMMIT
+config/.gdrive-server-credentials.json
+config/gcp-oauth.keys.json
+*.pyc
+__pycache__/
+.env
+.DS_Store
+data/
